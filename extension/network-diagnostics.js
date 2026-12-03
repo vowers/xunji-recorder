@@ -93,6 +93,9 @@
      const result=Reflect.apply(original,this,args);
      if(run!==state)return result;
      try{
+       // Some clients attach readiness or cancellation methods to their fetch promise.
+       // Chaining would replace that object and discard the client's contract.
+       if(Object.getOwnPropertyNames(result).length)return result;
        const [input,init]=args;
        if(init!=null&&Object.getPrototypeOf(init)!==Object.prototype&&Object.getPrototypeOf(init)!==null)return result;
        const req=rawRequest&&input instanceof rawRequest?input:null;

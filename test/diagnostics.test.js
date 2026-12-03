@@ -375,3 +375,15 @@ test('non-API business route gets method and approved pagination, but not header
  const locked=diagnosticFrom(f.sent[0],{summaryOnly:true});
  assert.equal(locked.method,undefined);assert.equal(locked.queryValues,undefined);assert.equal(locked.details,undefined);
 });
+
+test('MAIN fetch preserves a client-decorated dependency promise by identity',async()=>{
+ const dependency=Promise.resolve('menu-ready');
+ dependency.whenReady=callback=>dependency.then(callback);
+ const ctx={location:{origin:'https://qa.example'},document:{baseURI:'https://qa.example/'},URL,Headers,Request,
+  performance:{now:()=>10},PerformanceObserver:class{observe(){} disconnect(){}},
+  dispatchEvent(){},CustomEvent:class{},fetch:()=>dependency};
+ runInNewContext(detailSource,ctx);runInNewContext(networkSource,ctx);
+ ctx.__qaNetworkDiagnostics('all');
+ const actual=ctx.fetch('/api/menu');
+ assert.equal(actual,dependency);assert.equal(await actual.whenReady(value=>value),'menu-ready');
+});

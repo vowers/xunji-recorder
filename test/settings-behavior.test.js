@@ -82,3 +82,11 @@ test('legacy settings default GIF to 60 and reject invalid limits before saving'
  assert.equal(h.calls.filter(c=>c.type==='saveCaptureConfig').length,0);
  gif.value=3;await h.$('save-capture-config').handlers.click();assert.equal(h.calls.at(-1).data.gifSeconds,3);
 });
+
+test('advanced quota defaults for old settings and validates before save',async()=>{
+ const h=await harness({debuggerPermission:true}),quota=h.$('advanced-rows'),save=h.$('save-capture-config');
+ assert.equal(quota.value,1000);
+ for(const value of ['',199,2001,300.5]){quota.value=value;await save.handlers.click();}
+ assert.equal(h.calls.filter(c=>c.type==='saveCaptureConfig').length,0);
+ for(const value of [200,2000]){quota.value=value;await save.handlers.click();assert.equal(h.calls.at(-1).data.advancedRows,value);}
+});

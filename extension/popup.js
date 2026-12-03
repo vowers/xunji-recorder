@@ -10,12 +10,13 @@ function render(){
  status.textContent=!ready?'正在读取':({recording:'录制中',paused:'已暂停',stopped:'已结束'}[st]||'待开始');
  $('steps').textContent=session?.events.length||0;
  $('images').textContent=session?.images.length||0;
- const diagnosticsStatus=session?.diagnosticsStatus;
+ const current=st==='recording'||st==='paused';
+ const diagnosticsStatus=current?session.diagnosticsStatus:null;
  const diagnosticsNotice=diagnosticsStatus?.message||({
   active:'Chrome 高级诊断已开启',
   fallback:'Chrome 高级诊断不可用'
  }[diagnosticsStatus?.phase]);
- $('session-note').textContent=[session?.reason,session?.followNotice,session?.capped?'步骤已达上限':null,st==='stopped'?'可在下方记录中查看和导出。':null].filter(Boolean).join(' · ');
+ $('session-note').textContent=[current&&session.reason,current&&session.followNotice,current&&session.capped?'步骤已达上限':null,st==='stopped'?'可在下方记录中查看和导出。':null].filter(Boolean).join(' · ');
  $('session-note').hidden=!$('session-note').textContent;
  for(const [id,note] of [['video-status-note',session?.videoStatus?.message||videoNotice],['diagnostics-status-note',diagnosticsNotice]]){
    const line=$(id);line.hidden=!note;line.textContent=note||'';

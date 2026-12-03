@@ -295,7 +295,7 @@ test('worker entry point keeps pixels private, rejects wrong tab and pauses old 
   await ask({type:'stop'});
   assert.equal((await ask({type:'settings'})).data.videoSeconds,300);
   assert.match((await ask({type:'saveCaptureConfig',diagnosticMode:'all',videoSeconds:601})).error,/无效/);
-  assert.deepEqual((await ask({type:'saveCaptureConfig',diagnosticMode:'all',videoSeconds:320})).data,{followTabs:true,gifSeconds:60,diagnosticMode:'all',videoSeconds:320,videoWithActions:true,debuggerDiagnostics:true});
+  assert.deepEqual((await ask({type:'saveCaptureConfig',diagnosticMode:'all',videoSeconds:320})).data,{advancedRows:1000,followTabs:true,gifSeconds:60,diagnosticMode:'all',videoSeconds:320,videoWithActions:true,debuggerDiagnostics:true});
   await ask({type:'start',checkpoints:true});
   await delay();
   const diag={type:'diagnostic',kind:'resource',initiator:'fetch',party:'third',status:503,durationMs:123,

@@ -143,8 +143,8 @@ test('console inline preview keeps safe work context and never dereferences obje
 
 test('quota sends one visible fallback after last queued row and stops suppressing basic view',async()=>{
  const f=fixture();await f.start();
- for(let i=0;i<200;i++)f.emit('Runtime.consoleAPICalled',{type:'log',executionContextId:14,timestamp:1200,args:[{type:'string',value:'Business status'}]});
- assert.equal(f.rows.length,180);
+ for(let i=0;i<1001;i++)f.emit('Runtime.consoleAPICalled',{type:'log',executionContextId:14,timestamp:1200,args:[{type:'string',value:'Business status'}]});
+ assert.equal(f.rows.length,1000);
  assert.equal(f.statuses.length,1);
  assert.equal(f.statuses[0][1].phase,'fallback');
  assert.equal(f.controller.isCapturing(id),false);
@@ -194,4 +194,23 @@ test('main form redirects emit only safe summaries for both hops',async()=>{
   assert.ok(!JSON.stringify(f.rows).includes('PRIVATE'));
   assert.ok(!f.calls.some(([name])=>name==='Network.getResponseBody'));
  }
+});
+
+test('custom count belongs to one run; another session starts at zero',async()=>{
+ const f=fixture();
+ const start=id=>f.controller.start({id,tabId:12,origin,capturePrefs:{advancedRows:200}},()=>true);
+ const log=()=>f.emit('Runtime.consoleAPICalled',{type:'log',executionContextId:14,timestamp:1200,args:[]});
+ await start('A');for(let i=0;i<201;i++)log();
+ assert.equal(f.rows.length,200);assert.match(f.statuses[0][1].message,/条数（200 条）/);
+ await start('B');log();assert.equal(f.rows.at(-1)[0],'B');assert.equal(f.controller.isCapturing('B'),true);
+});
+test('large redacted network rows exhaust byte budget before row count',async()=>{
+ const f=fixture();
+ await f.controller.start({id,tabId:12,origin,capturePrefs:{advancedRows:200}},()=>true);
+ const headers=Object.fromEntries(Array.from({length:40},(_,i)=>['x-test-'+i,'样本 '.repeat(50)]));
+ for(let i=0;i<200;i++){
+  request(f,{request:{url:addr,method:'GET',headers}});
+  finish(f);await drain();
+ }
+ assert.ok(f.rows.length>0&&f.rows.length<200);assert.match(f.statuses[0][1].message,/容量/);
 });

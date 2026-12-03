@@ -1,5 +1,5 @@
 import './diagnostics-detail.js';
-const MAX_BODY=8192, MAX_ROWS=180, MAX_INFLIGHT=40;
+const MAX_BODY=8192, MAX_INFLIGHT=40;
 const authName=/(?:^(?:key|jwt|sid|ticket|code_verifier|code_challenge|client_secret|access|refresh|otp|code|pin)$)|(pass(?:word|wd)?|secret|token|authorization|credential|cookie|api[-_ ]?key|private[-_ ]?key|session|csrf|xsrf|signature|certificate|assertion|ssn|credit.?card)/i;
 const authRoute=/(?:^|[\/_.-])(?:login|logout|sign[-_]?in|sign[-_]?out|oidc|saml|oauth2?|auth(?:entication|orization)?|token|sso|session|keystone|credentials?|password|twostep|mfa)(?:$|[\/_.-])/i;
 const mask='[已遮盖]';
@@ -98,19 +98,19 @@ export function createAdvancedDiagnostics(chrome,{record,notice,now=Date.now}){
    if(r.attached)try{await api.detach(r.target);}catch{}
    if(reason)notice(r.id,fallback(reason));
  }
- function limit(r){
+ function limit(r,reason){
    if(r.limited)return;
    r.limited=true;
-   notice(r.id,fallback('高级诊断已达本次录制上限，后续继续保留普通诊断摘要。'));
+   notice(r.id,fallback('高级诊断已达本次'+reason+'上限，后续继续保留普通诊断摘要。'));
  }
  function emit(r,row){
-   if(!active(r)||r.rows>=MAX_ROWS)return;
+   if(!active(r)||r.rows>=r.maxRows)return;
    const bytes=new TextEncoder().encode(JSON.stringify(row)).length;
    if(bytes>18000)return;
-   if(r.bytes+bytes>524288){limit(r);return;}
+   if(r.bytes+bytes>r.maxBytes){limit(r,'容量（'+Math.round(r.maxBytes/1024)+' KiB）');return;}
    r.bytes+=bytes;r.rows++;
    record(r,{source:'browser',...row});
-   if(r.rows>=MAX_ROWS)limit(r);
+   if(r.rows>=r.maxRows)limit(r,'条数（'+r.maxRows+' 条）');
  }
  api?.onDetach?.addListener((source)=>{
    const r=run;
@@ -205,7 +205,7 @@ export function createAdvancedDiagnostics(chrome,{record,notice,now=Date.now}){
      if(p.redirectResponse)r.requests.delete(p.requestId);
      const document=p.type==='Document';
      if((!document&&!types.includes(p.type))||p.frameId!==r.frame||!address(p.documentURL,r.origin)||!Number.isFinite(p.wallTime)||p.wallTime*1000<r.started||
-        !Number.isFinite(p.timestamp)||r.requests.size>=MAX_INFLIGHT||r.rows>=MAX_ROWS)return;
+        !Number.isFinite(p.timestamp)||r.requests.size>=MAX_INFLIGHT||r.rows>=r.maxRows)return;
      const q=p.request, a=address(q?.url,r.origin);
      if(!a||!methods.has(q?.method))return;
      if(p.redirectResponse){
@@ -244,11 +244,13 @@ export function createAdvancedDiagnostics(chrome,{record,notice,now=Date.now}){
    }
  });
  return {matches:(id)=>run?.id===id&&run.ready,isCapturing:id=>run?.id===id&&active(run),owns:tabId=>run?.target.tabId===tabId,allowsURL:(tabId,url)=>run?.target.tabId===tabId&&!!address(url,run.origin),
-   stop,async start({id,tabId,origin},valid){
+   stop,async start({id,tabId,origin,capturePrefs},valid){
      if(!api?.attach||!api?.sendCommand)return fallback('此扩展版本或浏览器不支持高级诊断，已保留普通记录。');
      await stop();
      if(run||!valid())return fallback('标签页已变化，未启用高级诊断。');
-     const r={id,origin,target:{tabId},requests:new Map(),contexts:new Set(),started:now(),generation:0,rows:0,bodyReads:0,bytes:0};
+     const maxRows=capturePrefs?.advancedRows??1000;
+     const maxBytes=Math.floor(maxRows*4194304/1000);
+     const r={id,origin,maxRows,maxBytes,target:{tabId},requests:new Map(),contexts:new Set(),started:now(),generation:0,rows:0,bodyReads:0,bytes:0};
      run=r;
      try{
        await api.attach(r.target,'1.3');r.attached=true;

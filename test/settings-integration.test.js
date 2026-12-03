@@ -44,7 +44,7 @@ test('capture controls describe scope, limits, and redacted diagnostics',()=>{
 test('optional help and icon actions expose keyboard and touch controls',()=>{
  const html=read('popup.html');
  const titles=[...html.matchAll(/<label for="([^"]+)">([^<]+)<\/label><button type="button" class="help-trigger"[^>]+aria-describedby="([^"]+)"/g)];
- assert.equal(titles.length,6);
+ assert.equal(titles.length,7);
  for(const [,key,,tip] of titles){
   assert.equal(tip,key+'-help');
   assert.ok(html.includes('role="tooltip" id="'+tip+'" hidden'));

@@ -8,15 +8,18 @@ const seconds=$('video-seconds'), mode=$('diagnostic-mode'), save=$('save-captur
 const video=$('video-with-actions'), advanced=$('debugger-diagnostics');
 const advancedAvailable=chrome.runtime.getManifest().permissions?.includes('debugger')&&typeof chrome.debugger?.attach==='function';
 $('advanced-diagnostics-setting').hidden=!advancedAvailable;
+const quota=$('advanced-rows');
+$('advanced-limit-setting').hidden=!advancedAvailable;
 const gif=$('gif-seconds');
 const followTabs=$('follow-tabs');
 const captureFields=[followTabs,video,gif,seconds,mode,save];
-if(advancedAvailable)captureFields.push(advanced);
+if(advancedAvailable)captureFields.push(advanced,quota);
 function setCaptureDisabled(disabled){
   for(const control of captureFields)control.disabled=disabled;
 }
 function applyCaptureConfig(config){
   followTabs.checked=config.followTabs!==false;
+  quota.value=config.advancedRows??1000;
   gif.value=config.gifSeconds??60;
   seconds.value=config.videoSeconds??300;
   mode.value=config.diagnosticMode??'off';
@@ -135,13 +138,15 @@ field.addEventListener('change',async()=>{
 save.addEventListener('click',async()=>{
   const videoSeconds=Number(seconds.value),diagnosticMode=mode.value,videoWithActions=video.checked;
   error.textContent=status.textContent='';
+  const advancedRows=Number(quota.value);
+  if(advancedAvailable&&(!Number.isInteger(advancedRows)||advancedRows<200||advancedRows>2000)){error.textContent='高级诊断上限须为 200–2000 条的整数。';quota.focus();return;}
   const gifSeconds=Number(gif.value);
   if(!Number.isInteger(gifSeconds)||gifSeconds<1||gifSeconds>60){error.textContent='GIF 时长须为 1–60 秒的整数。';gif.focus();return;}
   if(!Number.isInteger(videoSeconds)||videoSeconds<15||videoSeconds>600){error.textContent='视频时长须为 15–600 秒的整数。';seconds.focus();return;}
   if(!['off','errors','all'].includes(diagnosticMode)){error.textContent='请选择有效的诊断模式。';return;}
   setCaptureDisabled(true);
   try{
-    const update={followTabs:followTabs.checked,gifSeconds,videoSeconds,diagnosticMode,videoWithActions};
+    const update={...(advancedAvailable&&{advancedRows}),followTabs:followTabs.checked,gifSeconds,videoSeconds,diagnosticMode,videoWithActions};
     if(advancedAvailable)update.debuggerDiagnostics=advanced.checked;
     const config=await send('saveCaptureConfig',update);
     applyCaptureConfig(config);

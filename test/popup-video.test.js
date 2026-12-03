@@ -15,7 +15,7 @@ async function harness({videoWithActions, permission=true, debuggerPermission=fa
   if(type==='videoState'||type==='videoReview')return {phase,reviewAvailable:phase==='pending'&&reviewAvailable};
   if(type==='start'){status='recording';if(data.video)phase='recording';}
   if(type==='stop'){status='stopped';if(phase==='recording')phase='pending';}
-  return {status,events:[],images:[],...(status==='recording'&&diagnosticsStatus&&{diagnosticsStatus})};
+  return {status,events:[],images:[],...(diagnosticsStatus&&{diagnosticsStatus})};
  },window:{addEventListener:(type,fn)=>listeners[type]=fn},setInterval:fn=>{poll=fn;},chrome:{runtime:{getManifest:()=>({permissions:debuggerPermission?['debugger']:[]})},debugger:debuggerAPI?{attach(){throw Error('popup must not attach directly');}}:undefined,permissions:{request:async params=>{
   permissionCalls.push(owned(params));if(permission instanceof Error)throw permission;return permission;
  }}}};
@@ -99,4 +99,12 @@ test('saved advanced preference applies to the next session and fallback stays v
  assert.equal(h.permissionCalls.length,0);
  const off=await harness({videoWithActions:false,debuggerPermission:true,debuggerDiagnostics:false});
  assert.equal(off.$('debugger-diagnostics-reminder').hidden,true);
+});
+
+test('finished session quota notice stays out of the idle and stopped toolbar',async()=>{
+ const h=await harness({diagnosticsStatus:{phase:'fallback',message:'已达条数上限'}});
+ const line=h.$('diagnostics-status-note');
+ assert.equal(line.hidden,true);
+ await h.$('start').onclick();assert.match(line.textContent,/条数上限/);
+ await h.$('stop').onclick();assert.equal(line.hidden,true);assert.equal(line.textContent,'');
 });

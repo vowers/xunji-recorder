@@ -52,6 +52,7 @@ const advancedAvailable=()=>chrome.runtime.getManifest?.()?.permissions?.include
  typeof chrome.debugger?.attach==='function'&&typeof chrome.debugger?.sendCommand==='function';
 const normalizeConfig=c=>({
  followTabs:c?.followTabs!==false,
+ advancedRows:Number.isInteger(c?.advancedRows)&&c.advancedRows>=200&&c.advancedRows<=2000?c.advancedRows:1000,
  gifSeconds:Number.isInteger(c?.gifSeconds)&&c.gifSeconds>=1&&c.gifSeconds<=60?c.gifSeconds:60,
  videoSeconds:Number.isInteger(c?.videoSeconds)&&c.videoSeconds>=15&&c.videoSeconds<=600?c.videoSeconds:300,
  diagnosticMode:diagnosticModes.includes(c?.diagnosticMode)?c.diagnosticMode:'off',
@@ -505,8 +506,8 @@ async function command(m,sender){
    if(source!==chrome.runtime.getURL('popup.html'))throw new Error('请从扩展设置修改采集偏好');
    const previous=await get('meta','captureConfig');
    const preference=m.debuggerDiagnostics===undefined?previous?.debuggerDiagnostics:m.debuggerDiagnostics;
-   const c=normalizeConfig({...m,followTabs:m.followTabs??previous?.followTabs,gifSeconds:m.gifSeconds??previous?.gifSeconds,debuggerDiagnostics:preference});
-   if((m.gifSeconds!==undefined&&m.gifSeconds!==c.gifSeconds)||c.videoSeconds!==m.videoSeconds||c.diagnosticMode!==m.diagnosticMode||
+   const c=normalizeConfig({...m,advancedRows:m.advancedRows??previous?.advancedRows,followTabs:m.followTabs??previous?.followTabs,gifSeconds:m.gifSeconds??previous?.gifSeconds,debuggerDiagnostics:preference});
+   if((m.advancedRows!==undefined&&m.advancedRows!==c.advancedRows)||(m.gifSeconds!==undefined&&m.gifSeconds!==c.gifSeconds)||c.videoSeconds!==m.videoSeconds||c.diagnosticMode!==m.diagnosticMode||
       (m.videoWithActions!==undefined&&typeof m.videoWithActions!=='boolean')||
       (m.debuggerDiagnostics!==undefined&&typeof m.debuggerDiagnostics!=='boolean'))throw new Error('采集设置无效');
    // Keep capability separate from the stored preference, including across build variants.
@@ -584,7 +585,7 @@ async function command(m,sender){
    clearCheckpoint();videoNotice=null;
    const attachAdvanced=config.debuggerDiagnostics&&m.debuggerDiagnostics===true&&sender.id===chrome.runtime.id&&!sender.tab&&sender.url===chrome.runtime.getURL('popup.html');
    for(const id of pendingChildren.keys())dropCandidate(id);children.clear();portalClick=null;
-   const next={followTabs:config.followTabs,capturePrefs:{diagnosticMode:attachAdvanced?'all':config.diagnosticMode,checkpoints:m.checkpoints===true,...(attachAdvanced&&{debuggerDiagnostics:true})},id:crypto.randomUUID(),created:Date.now(),tabId:t.id,windowId:t.windowId,origin:originOf(t.url),events:[],images:[],videoStatus:{phase:'not-started',message:!config.videoWithActions?notStartedVideo.disabled:m.videoRequested===true&&m.video!==true?notStartedVideo.permission:videoMessages['not-started']},autoOrigin:autoOrigin&&await granted(autoOrigin)?autoOrigin:null,
+   const next={followTabs:config.followTabs,capturePrefs:{diagnosticMode:attachAdvanced?'all':config.diagnosticMode,checkpoints:m.checkpoints===true,...(attachAdvanced&&{debuggerDiagnostics:true,advancedRows:config.advancedRows})},id:crypto.randomUUID(),created:Date.now(),tabId:t.id,windowId:t.windowId,origin:originOf(t.url),events:[],images:[],videoStatus:{phase:'not-started',message:!config.videoWithActions?notStartedVideo.disabled:m.videoRequested===true&&m.video!==true?notStartedVideo.permission:videoMessages['not-started']},autoOrigin:autoOrigin&&await granted(autoOrigin)?autoOrigin:null,
      token:crypto.randomUUID(),status:'recording',reason:null};
    const startRev=revision(t.id);
    await bind(next);

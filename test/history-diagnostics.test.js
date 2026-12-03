@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {zip as encodeZip} from '../extension/zip.js';
 import {describe} from '../extension/model.js';
 
 const source=readFileSync(new URL('../extension/history.js',import.meta.url),'utf8').replace(/^import .*;$/gm,'');
@@ -106,25 +107,34 @@ test('network rows disclose local safe fields lazily, distinguish legacy records
 });
 
 test('evidence ZIP keeps summary files concise and puts advanced network detail in a separate entry',async()=>{
- const event={kind:'network',method:'POST',route:'/api/jobs/:redacted',status:500,sourcePage:'https://qa.example/orders',targetOrigin:'https://qa.example',queryValues:{limit:'25'},details:{address:'local-only-address',queryPairs:[['page','local-only-query']],responseBody:'local-only-marker'}};
+ const event={kind:'network',method:'POST',route:'/api/jobs/:redacted',status:500,sourcePage:'https://qa.example/orders',targetOrigin:'https://qa.example',queryValues:{limit:'25'},details:{address:'local-only-address',queryPairs:[['page','local-only-query']],requestHeaders:{'cloud-id':'02345678-1234-4abc-8123-123456789abc','region-id':'cn-north-1','x-client-trace-id':'1234567890abcdef'},requestBody:'{"conversation_id":"12345678-1234-4abc-9123-123456789abc"}',responseBody:'local-only-marker'}};
  const base={id:'zip',origin:'https://qa.example',status:'stopped',created:1000,images:[],events:[event]};
  const ids=new Map(),$=id=>{if(!ids.has(id))ids.set(id,new Node(id));return ids.get(id);};
- let files;
+ let files,archive;
  const document={body:new Node('body'),createElement:tag=>Object.assign(new Node(tag),{click(){},remove(){}})};
  runInNewContext(source,{$,describe,send:async()=>[base],document,
    report:s=>JSON.stringify(s),replayDraft:events=>JSON.stringify(events),
-   zip:async x=>{files=x;return {};},confirm:()=>true,getSavedVideo:async()=>null,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},setTimeout(){}});
+   zip:async x=>{files=x;archive=await encodeZip(x);return archive;},confirm:()=>true,getSavedVideo:async()=>null,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},setTimeout(){}});
  await tick();
  const card=$('sessions').find('section')[0];
  await card.children.find(node=>node.className==='archive-actions').find('button')[0].onclick();
  assert.equal($('error').textContent,'');
  assert.equal(files.length,4);
  for(const [,text] of files.slice(0,3)){assert.match(text,/\/api\/jobs\/:redacted/);assert.doesNotMatch(text,/local-only-/);}
+ const pane=card.find('details')[1];pane.openDetails();
+ const detail=displayed(pane)[0].find('details')[0];detail.openDetails();
+ for(const value of [...Object.values(event.details.requestHeaders),JSON.parse(event.details.requestBody).conversation_id])assert.ok(detail.allText().includes(value));
  const diagnostics=JSON.parse(files.find(([name])=>name==='diagnostics.json')[1]).events[0];
  assert.equal(diagnostics.details.address,'local-only-address');
  assert.equal(diagnostics.sourcePage,'https://qa.example/orders');
  assert.equal(diagnostics.targetOrigin,'https://qa.example');
  assert.equal(diagnostics.queryValues.limit,'25');
+ assert.deepEqual(diagnostics.details.requestHeaders,event.details.requestHeaders);
+ assert.equal(diagnostics.details.requestBody,event.details.requestBody);
+ const bytes=Buffer.from(await archive.arrayBuffer());
+ assert.equal(bytes.readUInt32LE(),0x04034b50);
+ assert.ok(bytes.includes(Buffer.from(files.find(([name])=>name==='diagnostics.json')[1])));
+
  assert.equal(event.details.responseBody,'local-only-marker');
 });
 

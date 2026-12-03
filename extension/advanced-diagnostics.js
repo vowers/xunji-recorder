@@ -1,7 +1,7 @@
 import './diagnostics-detail.js';
 const MAX_BODY=8192, MAX_INFLIGHT=40;
-const authName=/(?:^(?:key|jwt|sid|ticket|code_verifier|code_challenge|client_secret|access|refresh|otp|code|pin)$)|(pass(?:word|wd)?|secret|token|authorization|credential|cookie|api[-_ ]?key|private[-_ ]?key|session|csrf|xsrf|signature|certificate|assertion|ssn|credit.?card)/i;
-const authRoute=/(?:^|[\/_.-])(?:login|logout|sign[-_]?in|sign[-_]?out|oidc|saml|oauth2?|auth(?:entication|orization)?|token|sso|session|keystone|credentials?|password|twostep|mfa)(?:$|[\/_.-])/i;
+const authName=/(?:^(?:key|jwt|sid|ticket|code_verifier|code_challenge|client_secret|access|refresh|otp|code|pin)$)|(roarand|samlrequest|samlresponse|relaystate|pass(?:word|wd)?|secret|token|authorization|credential|cookie|api[-_ ]?key|private[-_ ]?key|session|csrf|xsrf|signature|certificate|assertion|ssn|credit.?card)/i;
+const authRoute=/(?:^|[\/_.-])(?:login|logout|sign[-_]?in|sign[-_]?out|oidc|cas|saml2?|oauth2?|auth(?:entication|orization)?|token|sso|session|keystone|credentials?|password|twostep|mfa)(?:$|[\/_.-])/i;
 const mask='[已遮盖]';
 const own=(o,k)=>Object.hasOwn(o,k)?o[k]:undefined;
 const types=['Fetch','XHR'];
@@ -29,6 +29,17 @@ function address(raw,origin){
  }
  return {route,address:origin+route,query,summaryRoute:globalThis.__qaDiagnosticDetail.fromURL(u).route};
 }
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const trace=/^(?:[0-9a-f]{16}|[0-9a-f]{32})$/i;
+const region=/^(?:us|eu|ap|cn|sa|ca|af|me)-(?:north|south|east|west|central|northeast|northwest|southeast|southwest)-[1-9]$/;
+function businessId(name,value){
+ if(typeof value!=='string'||value.length>36||value.trim()!==value)return mask;
+ if(uuid.test(value))return value;
+ if(name==='x-client-trace-id'&&trace.test(value))return value;
+ if(name==='region-id'&&region.test(value))return value;
+ return mask;
+}
+const businessHeaders=new Set(['cloud-id','region-id','x-client-trace-id']);
 function cleanHeaders(raw){
  if(!raw||typeof raw!=='object')return undefined;
  const output=Object.create(null);
@@ -36,12 +47,12 @@ function cleanHeaders(raw){
    const name=k.toLowerCase();
    if(!/^[-a-z0-9]{1,48}$/.test(name)||authName.test(name)||
      /^(set-|proxy-|sec-|location$|referer$|origin$|www-authenticate$|forwarded$|x-forwarded|x-auth|cf-|via$)/i.test(name))continue;
-   const value=cleanText(v,220);
+   const value=businessHeaders.has(name)?businessId(name,v):cleanText(v,220);
    if(value!==undefined)output[name]=value;
  }
  return Object.keys(output).length?output:undefined;
 }
-function objectValue(v,depth,budget){
+function objectValue(v,depth,budget,businessJSON=false){
  if(--budget.left<0||depth>4)return mask;
  if(v===null||typeof v==='boolean')return v;
  if(typeof v==='number')return Number.isFinite(v)&&Math.abs(v)<1e12?v:mask;
@@ -51,7 +62,11 @@ function objectValue(v,depth,budget){
  const out=Object.create(null);
  for(const [k,x] of Object.entries(v).slice(0,24)){
    if(!/^[a-zA-Z0-9_.-]{1,48}$/.test(k)||authName.test(k)||cleanText(k)!==k||['__proto__','constructor','prototype'].includes(k))continue;
-   out[k]=objectValue(x,depth+1,budget);
+   if(k==='conversation_id'){
+     out[k]=businessJSON&&depth===0?businessId(k,x):mask;
+   }else{
+     out[k]=objectValue(x,depth+1,budget);
+   }
  }
  return out;
 }
@@ -77,7 +92,7 @@ function preview(body,type){
  let parsed;
  try{parsed=JSON.parse(body);}catch{return;}
  if(!parsed||typeof parsed!=='object')return;
- const result=JSON.stringify(objectValue(parsed,0,{left:90}));
+ const result=JSON.stringify(objectValue(parsed,0,{left:90},true));
  if(result.length<=4096)return result;
 }
 const pickHeader=(raw,key)=>{if(!raw||typeof raw!=='object')return;return Object.entries(raw).slice(0,50).find(([k])=>k.toLowerCase()===key)?.[1];};

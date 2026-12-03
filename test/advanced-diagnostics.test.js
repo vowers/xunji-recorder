@@ -214,3 +214,20 @@ test('large redacted network rows exhaust byte budget before row count',async()=
  }
  assert.ok(f.rows.length>0&&f.rows.length<200);assert.match(f.statuses[0][1].message,/容量/);
 });
+
+test('advanced business identifiers require exact header names and a top-level JSON UUID',async()=>{
+ const f=fixture();await f.start();
+ const cloud='02345678-1234-4abc-8123-123456789abc',conversation='12345678-1234-4abc-9123-123456789abc',trace='1234567890abcdef1234567890abcdef';
+ const headers={'Cloud-ID':cloud,'Region-ID':'cn-north-1','X-Client-Trace-ID':trace,'content-type':'application/json',roarand:'PRIVATE_CANARY',Authorization:'PRIVATE_CANARY'};
+ request(f,{request:{url:addr,method:'POST',headers,postData:JSON.stringify({conversation_id:conversation,nested:{conversation_id:conversation},session_id:'PRIVATE_CANARY'})}});
+ finish(f);await drain();
+ const details=f.rows[0][1].details,body=JSON.parse(details.requestBody);
+ assert.equal(details.requestHeaders['cloud-id'],cloud);assert.equal(details.requestHeaders['region-id'],'cn-north-1');assert.equal(details.requestHeaders['x-client-trace-id'],trace);
+ assert.equal(body.conversation_id,conversation);assert.equal(body.nested.conversation_id,'[已遮盖]');
+ assert.doesNotMatch(JSON.stringify(details),/PRIVATE_CANARY/);
+ request(f,{request:{url:addr,method:'POST',headers:{...headers,'Cloud-ID':'PRIVATE_CANARY','Region-ID':'Bearer CANARY','X-Client-Trace-ID':'abcdef.abcdef.abcdef'},postData:'{"conversation_id":"PRIVATE_CANARY"}'}});
+ finish(f);await drain();
+ const blocked=f.rows[1][1].details;
+ for(const name of ['cloud-id','region-id','x-client-trace-id'])assert.equal(blocked.requestHeaders[name],'[已遮盖]');
+ assert.equal(JSON.parse(blocked.requestBody).conversation_id,'[已遮盖]');
+});

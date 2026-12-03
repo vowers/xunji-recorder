@@ -231,3 +231,13 @@ test('advanced business identifiers require exact header names and a top-level J
  for(const name of ['cloud-id','region-id','x-client-trace-id'])assert.equal(blocked.requestHeaders[name],'[已遮盖]');
  assert.equal(JSON.parse(blocked.requestBody).conversation_id,'[已遮盖]');
 });
+
+test('401 exposes only fixed header observations and status',async()=>{
+ const f=fixture();await f.start();
+ request(f,{request:{url:addr,method:'POST',headers:{Authorization:'AUTH_CANARY',cOoKiE:'COOKIE_CANARY'},postData:'PASSWORD_CANARY'}});
+ finish(f,{status:401,headers:{'set-cookie':'RESPONSE_CANARY'}});await drain();
+ const row=f.rows[0][1];
+ assert.deepEqual(row.headerPresence,{authorization:true,cookie:true});
+ assert.equal(row.status,401);assert.equal(row.details,undefined);
+ assert.doesNotMatch(JSON.stringify(row),/CANARY|PLAIN_PRIVATE/);
+});

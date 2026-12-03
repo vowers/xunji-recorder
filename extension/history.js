@@ -41,8 +41,16 @@ const summaryFields=['at','kind','source','initiator','party','method','route','
 const includeFields=(record,fields)=>Object.fromEntries(fields.filter(key=>Object.hasOwn(record,key)).map(key=>[key,record[key]]));
 const summaryEvent=e=>diagnosticKind(e.kind)?includeFields(e,summaryFields):e;
 const diagnosticFields=[...summaryFields,'pathRef','queryValues'];
+function headerPresence(event){
+ const p=event.headerPresence;
+ if(event.source==='browser'&&event.kind==='network'&&typeof p?.authorization==='boolean'&&typeof p.cookie==='boolean'){
+  return {authorization:p.authorization,cookie:p.cookie};
+ }
+}
 function diagnosticItem(event){
  const item=includeFields(event,diagnosticFields);
+ const observation=headerPresence(event);
+ if(observation)item.headerPresence=observation;
  if(event.kind==='network'&&event.details&&typeof event.details==='object'){
   const keys=['address','query','queryPairs','requestHeaders','responseHeaders','requestBody','responseBody','responseBodyState','truncated'];
   item.details=includeFields(event.details,keys);
@@ -126,6 +134,11 @@ function networkDetails(parent,event){
   ['耗时',Number.isFinite(event.durationMs)?event.durationMs+' ms':'不可用']
  ]){
   make('dt',key,meta);make('dd',value,meta);
+ }
+ const observation=headerPresence(event);
+ if(observation){
+  const seen=value=>value?'已观测到':'未观测到';
+  make('p','请求头线索 · Authorization：'+seen(observation.authorization)+' · Cookie：'+seen(observation.cookie)+'（仅反映 Chrome 此事件可见的头名称）',parent);
  }
  if(event.initiator==='navigation'){make('p','页面导航只记录脱敏摘要，不保存表单内容。',parent);return;}
  const knownQuery=Array.isArray(event.queryKeys)?event.queryKeys:[];

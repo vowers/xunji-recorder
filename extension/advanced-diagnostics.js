@@ -40,6 +40,10 @@ function businessId(name,value){
  return mask;
 }
 const businessHeaders=new Set(['cloud-id','region-id','x-client-trace-id']);
+function observedHeaderNames(headers){
+ const names=Object.keys(headers||{}).map(key=>key.toLowerCase());
+ return {authorization:names.includes('authorization'),cookie:names.includes('cookie')};
+}
 function cleanHeaders(raw){
  if(!raw||typeof raw!=='object')return undefined;
  const output=Object.create(null);
@@ -176,7 +180,7 @@ export function createAdvancedDiagnostics(chrome,{record,notice,now=Date.now}){
    const response=e.response;
    const durationMs=Number.isFinite(p.timestamp)?Math.max(0,Math.min(120000,Math.round((p.timestamp-e.started)*1000))):0;
    const base={kind:'network',initiator:e.initiator,party:'first',method:e.method,route:e.summaryRoute,durationMs,
-     ...(response?.status&&{status:response.status})};
+     ...(response?.status&&{status:response.status}),...(e.headerPresence&&{headerPresence:e.headerPresence})};
    if(e.document||response?.private){emit(r,base);return;}
    let availability=failure?'failed':'unavailable';
    const details={address:e.address,queryPairs:e.query,...(e.requestHeaders&&{requestHeaders:e.requestHeaders}),
@@ -234,7 +238,7 @@ export function createAdvancedDiagnostics(chrome,{record,notice,now=Date.now}){
      }
      r.requests.set(p.requestId,{...a,method:q.method,initiator:document?'navigation':p.type==='XHR'?'xmlhttprequest':'fetch',started:p.timestamp,decoded:0,
        generation:r.generation,document,loaderId:p.loaderId,
-       ...(!document&&{requestHeaders:cleanHeaders(q.headers),requestBody:preview(q.postData,pickHeader(q.headers,'content-type'))})});
+       ...(!document&&{headerPresence:observedHeaderNames(q.headers),requestHeaders:cleanHeaders(q.headers),requestBody:preview(q.postData,pickHeader(q.headers,'content-type'))})});
    }else if(name==='Network.responseReceived'){
      const e=r.requests.get(p.requestId);
      if(!e)return;

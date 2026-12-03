@@ -107,7 +107,7 @@ test('network rows disclose local safe fields lazily, distinguish legacy records
 });
 
 test('evidence ZIP keeps summary files concise and puts advanced network detail in a separate entry',async()=>{
- const event={kind:'network',method:'POST',route:'/api/jobs/:redacted',status:500,sourcePage:'https://qa.example/orders',targetOrigin:'https://qa.example',queryValues:{limit:'25'},details:{address:'local-only-address',queryPairs:[['page','local-only-query']],requestHeaders:{'cloud-id':'02345678-1234-4abc-8123-123456789abc','region-id':'cn-north-1','x-client-trace-id':'1234567890abcdef'},requestBody:'{"conversation_id":"12345678-1234-4abc-9123-123456789abc"}',responseBody:'local-only-marker'}};
+ const event={kind:'network',source:'browser',headerPresence:{authorization:true,cookie:false,unexpected:'DENIED_CANARY'},method:'POST',route:'/api/jobs/:redacted',status:500,sourcePage:'https://qa.example/orders',targetOrigin:'https://qa.example',queryValues:{limit:'25'},details:{address:'local-only-address',queryPairs:[['page','local-only-query']],requestHeaders:{'cloud-id':'02345678-1234-4abc-8123-123456789abc','region-id':'cn-north-1','x-client-trace-id':'1234567890abcdef'},requestBody:'{"conversation_id":"12345678-1234-4abc-9123-123456789abc"}',responseBody:'local-only-marker'}};
  const base={id:'zip',origin:'https://qa.example',status:'stopped',created:1000,images:[],events:[event]};
  const ids=new Map(),$=id=>{if(!ids.has(id))ids.set(id,new Node(id));return ids.get(id);};
  let files,archive;
@@ -125,6 +125,9 @@ test('evidence ZIP keeps summary files concise and puts advanced network detail 
  const detail=displayed(pane)[0].find('details')[0];detail.openDetails();
  for(const value of [...Object.values(event.details.requestHeaders),JSON.parse(event.details.requestBody).conversation_id])assert.ok(detail.allText().includes(value));
  const diagnostics=JSON.parse(files.find(([name])=>name==='diagnostics.json')[1]).events[0];
+ assert.match(detail.allText(),/Authorization：已观测到 · Cookie：未观测到/);
+ assert.deepEqual(diagnostics.headerPresence,{authorization:true,cookie:false});
+ assert.doesNotMatch(JSON.stringify(files),/DENIED_CANARY/);
  assert.equal(diagnostics.details.address,'local-only-address');
  assert.equal(diagnostics.sourcePage,'https://qa.example/orders');
  assert.equal(diagnostics.targetOrigin,'https://qa.example');

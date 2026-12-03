@@ -43,8 +43,13 @@ test('capture controls describe scope, limits, and redacted diagnostics',()=>{
 
 test('optional help and icon actions expose keyboard and touch controls',()=>{
  const html=read('popup.html');
- assert.match(html,/<details class="context-help"><summary aria-label="查看说明"/);
- assert.match(read('settings.css'),/\.context-help:focus-within/);
+ const titles=[...html.matchAll(/<label for="([^"]+)">([^<]+)<\/label><button type="button" class="help-trigger"[^>]+aria-describedby="([^"]+)"/g)];
+ assert.equal(titles.length,6);
+ for(const [,key,,tip] of titles){
+  assert.equal(tip,key+'-help');
+  assert.ok(html.includes('role="tooltip" id="'+tip+'" hidden'));
+ }
+ assert.match(read('settings.css'),/\.help-tip \{ position:fixed/);
  for(const [page,name] of [[html,'返回录制'],[read('history.html'),'刷新记录']])
   assert.ok(page.includes('aria-label="'+name+'" title="'+name+'"'));
 });

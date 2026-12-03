@@ -59,6 +59,13 @@ test('bounded numeric settings share the inset field and preserve native number 
  const fields=[...html.matchAll(/<input id="([^"]+)" type="number"/g)].map(match=>match[1]);
  assert.deepEqual(fields.sort(),['advanced-rows','gif-seconds','video-seconds']);
  const field=css.match(/\.capture-setting input\[type=number\]\{([^}]+)\}/)[1];
- for(const rule of ['padding:4px 10px','font:inherit','var(--inset)','6ch','tabular-nums'])assert.ok(field.includes(rule));
+ for(const rule of ['padding:6px 12px','font:inherit','var(--inset)','clamp(96px,26vw,112px)','height:40px','tabular-nums'])assert.ok(field.includes(rule));
  assert.match(css,/input\[type=number\]:focus\{\s*outline:2px solid var\(--accent\)/);
+});
+
+test('settings captions suppress the general popup label inset',()=>{
+ const rule=read('settings.css').match(/\.popup \.setting-caption label \{([^}]+)\}/)[1];
+ assert.match(rule,/box-shadow:none/);
+ assert.match(rule,/border-radius:0/);
+ assert.doesNotMatch(rule,/font-size/);
 });

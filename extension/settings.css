@@ -24,7 +24,7 @@
 
 .popup .capture-setting{display:flex;align-items:center;flex-wrap:wrap}
 .capture-setting input[type=number]{
-  flex:none;width:calc(6ch + 44px);height:36px;padding:4px 10px;
+  flex:none;width:clamp(96px,26vw,112px);height:40px;padding:6px 12px;
   border:1px solid var(--dark);border-radius:9px;
   background:var(--surface);color:var(--ink);box-shadow:var(--inset);
   font:inherit;font-variant-numeric:tabular-nums;text-align:start;
@@ -46,6 +46,6 @@
 .popup .setting-row { display:flex; align-items:center; flex-wrap:nowrap }
 .popup .setting-row[hidden],.help-tip[hidden] { display:none }
 .setting-caption { display:inline-flex; align-items:center; gap:3px; min-width:0 }
-.popup .setting-caption label { display:inline; margin:0; padding:0; font-weight:600 }
+.popup .setting-caption label { display:inline; margin:0; padding:0; box-shadow:none; border-radius:0; font-weight:600 }
 .popup .help-trigger { flex:none; width:20px; height:20px; min-height:0; padding:0; border-radius:50%; font:600 13px/20px system-ui; color:#264e8b }
 .help-tip { position:fixed; z-index:100; box-sizing:border-box; width:max-content; max-width:min(260px,calc(100vw - 16px)); padding:8px 10px; border:1px solid #aab7c8; border-radius:9px; background:#edf1f6; color:#202e43; font:13px/1.5 system-ui; box-shadow:var(--small); overflow:auto }

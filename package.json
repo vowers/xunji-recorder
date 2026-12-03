@@ -1,0 +1,1 @@
+{"name":"xunji-recorder","version":"0.10.2","private":true,"type":"module","scripts":{"test":"node --test","check":"node test/check.mjs"}}

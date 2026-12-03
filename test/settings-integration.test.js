@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {settingsCatalog} from '../extension/settings-catalog.js';
+const read=f=>readFileSync(new URL('../extension/'+f, import.meta.url),'utf8');
+test('shipping popup exposes separate settings without replacing session opt-in',()=>{
+ const html=read('popup.html');
+ const [rec,settings]=html.split('<div id="settings-view"');
+ assert.match(rec,/id="open-settings"/);
+ assert.doesNotMatch(rec,/id="floating"|mock\.js/);
+ assert.doesNotMatch(rec,/id="diagnostics"/);
+ assert.match(rec,/id="diagnostic-summary"[\s\S]*id="checkpoints"[\s\S]*id="review-checkpoint"/);
+ assert.match(settings,/id="floating"/);
+ assert.match(settings,/type="module" src="settings\.js"/);
+ assert.doesNotMatch(rec,/id="video-(start|stop)"/);
+ assert.doesNotMatch(read('popup.js'),/diagnostics:/);
+ assert.equal(settingsCatalog.length,4);
+});
+test('settings persists bounded capture config; roadmap is informational',()=>{
+ const script=read('settings.js');
+ assert.match(script,/send\('settings'\)/);
+ assert.match(script,/send\('floating',\{enabled\}\)/);
+ assert.doesNotMatch(script,/mock\.js|localStorage|fetch\(/);
+ assert.match(script,/entry\.focus\(\)/);
+ assert.match(script,/e\.key==='Escape'/);
+});
+
+test('capture controls describe scope, limits, and redacted diagnostics',()=>{
+ const html=read('popup.html');
+ assert.match(html,/min="15" max="600" step="1" value="300"/);
+ for(const value of ['off','errors','all'])assert.ok(html.includes('value="'+value+'"'));
+ assert.match(html,/<option value="all">全部（含请求详情）<\/option>/);
+ assert.match(html,/控制台类别、网络摘要和有限的同源 Fetch\/XHR 请求详情。数据仅保存在本地/);
+ const [rec]=html.split('<div id="settings-view"');
+ assert.doesNotMatch(rec,/标签页视频|video-status|video-controls/);
+ assert.doesNotMatch(rec,/id="debugger-diagnostics"/);
+ assert.match(rec,/id="debugger-diagnostics-reminder"[^>]*hidden[^>]*>[^<]*Chrome 会显示正在调试的提示/);
+ assert.match(html,/录制界面[\s\S]*画面与视频[\s\S]*id="diagnostics-title"[\s\S]*id="advanced-diagnostics-setting"[\s\S]*站点权限（可选）[\s\S]*后续规划/);
+ assert.match(html,/<details class="settings-roadmap">/);
+ assert.match(rec,/<button id="video-review"[^>]*hidden[^>]*>预览本次视频<\/button>/);
+ assert.match(read('settings.js'),/send\('saveCaptureConfig',update\)/);
+});

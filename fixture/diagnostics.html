@@ -1,0 +1,56 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>采集验证夹具</title>
+<style>body{max-width:700px;margin:40px auto;padding:0 20px;font:18px system-ui}button{font:inherit;margin:6px 10px 6px 0}</style>
+<h1>自动截图与诊断验证</h1><p>只使用虚构事件。在扩展设置中选「全部（含请求详情）」、保存，再开始一段新录制。可在扩展「设置 → 诊断」开启 Chrome 高级诊断，比较基础和高级采集结果。</p>
+<button id="route" data-testid="qa-fixture-route">生成站内跳转</button>
+<button id="request" data-qa="qa-fixture-submit">发送 fetch 200</button>
+<button id="missing">发送 XHR 404</button>
+<h2>提交搜索并刷新</h2>
+<form method="get" action="diagnostics.html">
+  <label>合成关键词 <input name="qa-search" value="demo"></label>
+  <button type="submit">搜索并刷新</button>
+</form>
+<h2>请求详情</h2>
+<p>先从项目目录运行 <code>python fixture/serve.py</code>，然后打开本页。下面两个请求包含正常业务字段和用于核对脱敏的虚构敏感字段。</p>
+<button id="demo-fetch" data-testid="qa-diagnostics-fetch">发送 Fetch 业务请求</button>
+<button id="demo-xhr" data-testid="qa-diagnostics-xhr">发送 XHR 业务请求</button>
+<h2>控制台与异常</h2>
+<button id="logs">生成 console 日志</button>
+<button id="promise">触发 Promise 拒绝</button>
+<button id="failure">触发示例异常</button>
+<a href="?reload=1">同源完整跳转</a> · <a id="cross-origin" href="http://localhost:4173/fixture/diagnostics.html">同标签页切换来源</a><p id="result" role="status">等待操作</p>
+<a href="index.html">打开带虚构敏感字段的隐私验证页</a>
+<script>
+const result=document.getElementById('result');
+if(new URLSearchParams(location.search).has('qa-search'))console.info('Search results loaded');
+if(location.hostname==='localhost')document.getElementById('cross-origin').href='http://127.0.0.1:4173/fixture/diagnostics.html';
+document.getElementById('route').onclick=()=>{history.pushState({},'', '#fixture-'+Date.now());result.textContent='已跳转到结果页';};
+document.getElementById('request').onclick=async()=>{const r=await fetch('index.html?fixture=synthetic');result.textContent='示例请求返回 '+r.status;};
+document.getElementById('missing').onclick=()=>{const x=new XMLHttpRequest();x.open('GET','missing-qa-fixture.json');x.onload=()=>result.textContent='收到 '+x.status;x.send();};
+const demoRequest='/product/api/custom/v1/users?limit=20&offset=0&status=active';
+const headers={'Content-Type':'application/json','X-Request-Id':'fixture-order-0001','Authorization':'Bearer fixture-header-secret'};
+const body=JSON.stringify({limit:20,offset:0,status:'active',filters:{team:'quality',roles:['reviewer']},password:'fixture-password-secret',token:'fixture-token-secret',contact:{phone:'202-555-0174'}});
+document.getElementById('demo-fetch').onclick=async()=>{
+  try{
+    const response=await fetch(demoRequest,{method:'POST',headers,body});
+    result.textContent='Fetch 示例返回 '+response.status;
+  }catch{result.textContent='无法发出 Fetch 示例请求';}
+};
+document.getElementById('demo-xhr').onclick=()=>{
+  const request=new XMLHttpRequest();
+  request.open('POST',demoRequest);
+  for(const [name,value] of Object.entries(headers))request.setRequestHeader(name,value);
+  request.onload=()=>result.textContent='XHR 示例返回 '+request.status;
+  request.onerror=()=>result.textContent='无法发出 XHR 示例请求';
+  request.send(body);
+};
+document.getElementById('logs').onclick=()=>{
+  console.log('Loaded active users');
+  console.info('User list summary', {count:2, status:'active', region:'west'});
+  console.warn('Mixed synthetic fields', {count:2, token:'fixture-console-token-secret', password:'fixture-console-password-secret'});
+  console.debug('Completed filtering');
+  console.error('Synthetic fixture error');
+  result.textContent='已生成 5 个控制台样例';
+};
+document.getElementById('promise').onclick=()=>{result.textContent='已触发虚构 Promise 拒绝';Promise.reject(new Error('synthetic-fixture-rejection'));};
+document.getElementById('failure').onclick=()=>{result.textContent='此处模拟一次异常';setTimeout(()=>{throw new Error('synthetic-fixture-message');},0);};
+</script>

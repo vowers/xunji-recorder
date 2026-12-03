@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>Recorder 测试夹具</title>
+<style>body{margin:32px;font:18px system-ui}section{height:95vh}input,button{font:inherit;margin:10px}</style>
+<h1>测试夹具：仅使用虚构数据</h1>
+<section><form id="form">
+<label>项目名称<input name="project" data-qa="qa-fixture-project"></label>
+<label>虚构密码<input type="password" name="password"></label>
+<label>虚构验证码<input autocomplete="one-time-code" name="otp"></label>
+<button data-qa="qa-fixture-submit">提交测试</button></form>
+<button id="route" data-testid="qa-fixture-route">切换 SPA 路由</button>
+<a href="?same-origin=1">同源重新加载</a>
+<a href="http://localhost:4173/">切换源（从 127.0.0.1 打开时）</a>
+<p id="result">等待操作</p>
+</section><p>滚动检查点</p>
+<script>
+document.getElementById('form').addEventListener('submit',e=>{e.preventDefault();document.getElementById('result').textContent='测试表单已提交'});
+document.getElementById('route').addEventListener('click',()=>{history.pushState({},'', '#test-route-'+Date.now());document.getElementById('result').textContent='站内路由已切换'});
+</script>

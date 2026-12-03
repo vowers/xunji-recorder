@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "寻迹",
+  "version": "0.10.2",
+  "description": "本地测试录制器，显式启用时采集指定测试标签页的浏览器诊断",
+  "minimum_chrome_version": "118",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "debugger"
+  ],
+  "optional_permissions": [
+    "tabCapture",
+    "offscreen"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

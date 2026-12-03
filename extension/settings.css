@@ -1,0 +1,35 @@
+.popup .settings-entry{margin-left:auto;white-space:nowrap;min-height:34px;flex:none}
+.settings-entry span{padding:0;box-shadow:none;font-size:13px;letter-spacing:0}
+.settings-main{padding-top:12px!important}
+.settings-card{margin:0 0 11px;padding:14px;border-radius:18px;box-shadow:var(--raised)}
+.settings-card h2,.settings-permissions h2{font-size:14px;margin:0 0 8px}
+.popup .setting-row{justify-content:space-between;gap:12px;padding:10px 11px;margin:0}
+.setting-row strong,.setting-row small{display:block}
+.setting-row small,.settings-roadmap>p,.settings-list span{font-size:12px;color:var(--muted);font-weight:400}
+.setting-row input{width:18px;height:18px}
+.settings-feedback{font-size:12px;margin:8px 2px 0;color:#245951}
+.settings-feedback:empty{display:none}
+.settings-error{color:var(--danger)}
+.settings-roadmap,.settings-permissions{margin-top:16px}
+.settings-roadmap>summary{font-weight:600}
+.settings-permissions{padding:11px 13px;border-top:1px solid #b8c2cf}
+.settings-permissions p{margin:4px 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.settings-roadmap>p{margin-block:0 10px}
+.settings-plan{margin:0 0 9px;border-radius:13px;box-shadow:var(--small)}
+.settings-summary{padding:10px 11px;font-size:13px}
+.settings-list{list-style:none;margin:0;padding:0 11px 8px}
+.settings-list li{padding:8px 0;border-top:1px solid #b8c2cf;font-size:12px}
+.settings-list span{display:block}
+@media(forced-colors:active){.settings-plan,.settings-card{border:1px solid CanvasText}}
+
+.popup .capture-setting{display:flex;align-items:center;flex-wrap:wrap}
+.capture-setting input[type=number]{width:84px;height:34px;box-sizing:border-box}
+.capture-setting select{max-width:140px;min-height:34px;border:1px solid #aab7c8;border-radius:8px;background:var(--surface);color:inherit}
+.settings-help{font-size:12px;color:var(--muted);line-height:1.6}
+.settings-save>button{width:100%}
+#debugger-diagnostics-reminder{margin:0;color:var(--ink)}
+
+.site-controls{display:grid;gap:8px;margin-top:10px}
+.site-controls label{font-weight:600}
+.site-controls input{box-sizing:border-box;width:100%;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid #b5bfd1;background:#f0f3fa;color:#17243d;font:inherit}
+.site-controls [hidden]{display:none}

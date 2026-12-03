@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN" class="popup-root">
+<head>
+<meta charset="utf-8">
+<title>寻迹</title>
+<style>
+/* Keep action-popup intrinsic layout independent of JavaScript and ui.css. */
+html.popup-root, body.popup {
+  display:block; box-sizing:border-box; width:380px; min-width:380px;
+  max-width:380px; min-height:300px; margin:0;
+  background:#e0e5ec; color:#202e43;
+}
+body.popup { font:14px/1.55 system-ui, "Segoe UI", sans-serif; }
+</style>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="settings.css">
+</head>
+<body class="popup">
+<div id="recorder-view"><header class="rec-top"><div class="rec-mark" aria-hidden="true">●</div><div><h1>寻迹</h1><p>当前标签页 · 本地保存</p></div><button id="open-settings" class="settings-entry" aria-controls="settings-view"><span aria-hidden="true">⚙</span> 设置</button></header>
+<main class="rec-main">
+<section class="rec-console" aria-label="录制控制">
+<div class="rec-overline"><span>当前会话</span><p id="status" role="status">正在读取</p></div>
+<div class="rec-metrics"><div><strong id="steps">0</strong><span>操作步骤</span></div><div><strong id="images">0</strong><span>关键截图</span></div></div>
+<p id="session-note" class="rec-note" hidden></p>
+<section id="service-offer" hidden><strong>将服务标签加入当前录制？</strong><p id="service-origin"></p><label><input type="checkbox" id="remember-service">记住此站点，下次自动续录</label><p>默认仅此页面。确认后开始记录操作。记住时 Chrome 按主机授权，录制器另行核对协议和端口。</p><button id="trust-service">信任此站点并继续</button><button id="skip-service">暂不</button></section>
+<p id="destination" hidden></p>
+<details id="capture-prefs" class="capture-prefs"><summary>本次采集选项</summary>
+<p id="diagnostic-summary">诊断：关闭。可在设置中调整，开始新会话时生效。</p>
+<label><input type="checkbox" id="checkpoints"> 自动候选截图（跳转／异常）</label>
+<p>异常触发需同时开启诊断。候选截图须手动审核，无确认不会保存。</p></details>
+<button id="review-checkpoint" type="button" hidden>审核自动截图</button>
+<div class="rec-command">
+<p id="debugger-diagnostics-reminder" class="rec-note" hidden>开始录制将启用 Chrome 高级诊断，Chrome 会显示正在调试的提示。</p>
+<button id="start" class="rec-primary" disabled>开始录制</button>
+<button id="capture" class="rec-primary" hidden>关键截图</button>
+<button id="resume" class="rec-primary" hidden>继续录制</button>
+<div id="secondary" class="rec-secondary" hidden><button id="pause" hidden>暂停</button><button id="stop" hidden>结束录制</button></div>
+<button id="video-review" type="button" hidden>预览本次视频</button>
+</div>
+<p id="error" role="alert"></p>
+</section>
+<a class="rec-history" href="history.html" target="_blank" rel="noopener"><span class="rec-folder" aria-hidden="true">◫</span><span><strong>本地测试记录</strong><small>查看步骤、导出证据 ZIP</small></span><span class="rec-arrow" aria-hidden="true">›</span></a>
+</main></div>
+<div id="settings-view" hidden>
+  <header class="rec-top settings-head">
+    <div class="rec-mark" aria-hidden="true">⚙</div>
+    <div><h1 id="settings-title" tabindex="-1">寻迹设置</h1><p>配置录制、视频与诊断</p></div>
+    <button id="back-settings" class="settings-entry">返回录制</button>
+  </header>
+  <main class="rec-main settings-main">
+    <section class="settings-card" aria-labelledby="display-title">
+      <h2 id="display-title">录制界面</h2>
+      <label class="setting-row" for="floating"><span><strong>显示页面悬浮工具条</strong><small id="floating-help">录制时在页面中提供截图、暂停和结束快捷操作。</small></span><input type="checkbox" id="floating" checked disabled aria-describedby="floating-help"></label>
+    </section>
+    <section class="settings-card" aria-labelledby="video-title">
+      <h2 id="video-title">画面与视频</h2>
+      <label class="setting-row" for="video-with-actions"><span><strong>开始录制时同步录制视频</strong><small>视频跟随起始标签页，包含该标签页后续跳转的画面。进入登录页或敏感页面前请先结束录制。</small></span><input id="video-with-actions" type="checkbox" checked disabled></label>
+      <label><input id="follow-tabs" type="checkbox"> 跟随从录制页打开且已授权的服务标签（仅操作）</label>
+<label class="setting-row capture-setting" for="gif-seconds"><span><strong>GIF 最长时长（秒）</strong><small>从视频开头截取，独立下载与证据 ZIP 共用。默认 60 秒。</small></span><input id="gif-seconds" type="number" min="1" max="60" step="1" value="60" disabled></label>
+      <label class="setting-row capture-setting" for="video-seconds"><span><strong>视频最长时长（秒）</strong><small>默认 300 秒，可设为 15–600 秒。</small></span><input id="video-seconds" type="number" min="15" max="600" step="1" value="300" disabled></label>
+    </section>
+    <section class="settings-card" aria-labelledby="diagnostics-title">
+      <h2 id="diagnostics-title">诊断</h2>
+      <label id="advanced-diagnostics-setting" class="setting-row" for="debugger-diagnostics" hidden><span><strong>Chrome 高级诊断</strong><small id="debugger-diagnostics-help">内测版默认开启。点「开始录制」后，Chrome 会显示正在调试的提示。脱敏后的控制台与网络详情保存在本地。未开启高级诊断时使用下方基础诊断模式。</small></span><input id="debugger-diagnostics" type="checkbox" aria-describedby="debugger-diagnostics-help" disabled></label>
+      <label class="setting-row capture-setting" for="diagnostic-mode"><span><strong>基础诊断模式</strong><small>下次开始录制时生效，默认关闭。</small></span><select id="diagnostic-mode" disabled><option value="off">关闭</option><option value="errors">仅异常</option><option value="all">全部（含请求详情）</option></select></label>
+      <p class="settings-help">仅异常记录异常类别与脱敏摘要。全部还记录控制台类别、网络摘要和有限的同源 Fetch/XHR 请求详情。数据仅保存在本地。</p>
+    </section>
+    <div class="settings-save">
+      <button id="save-capture-config" type="button" disabled>保存采集设置</button>
+      <p id="settings-status" class="settings-feedback" role="status"></p>
+      <p id="settings-error" class="settings-feedback settings-error" role="alert"></p>
+    </div>
+    <section class="settings-permissions" aria-labelledby="site-permissions-title">
+      <div id="trusted-services"></div><h2 id="site-permissions-title">站点权限（可选）</h2>
+      <p>同站点可自动续录。登录后如果会跳到另一个域名，请先授权登录后的业务站点。同一标签页跳到该站点时会自动继续。</p>
+      <p id="configured-site" hidden></p>
+      <div class="site-controls">
+        <label for="site-origin">登录后的业务站点</label>
+        <input id="site-origin" type="text" inputmode="url" placeholder="https://qa.example.com" maxlength="512" autocomplete="off" spellcheck="false" disabled>
+        <button id="allow-site" type="button" disabled>授权并启用自动续录</button>
+        <button id="clear-site" type="button" hidden disabled>移除站点授权</button>
+      </div>
+      <p id="site-feedback" class="settings-feedback" role="status"></p>
+    </section>
+    <details class="settings-roadmap">
+      <summary>后续规划</summary>
+      <p>这些能力尚未上线。</p>
+      <div id="settings-catalog"></div>
+    </details>
+  </main>
+</div><script type="module" src="popup.js"></script><script type="module" src="settings.js"></script><script type="module" src="service-trust.js"></script></body></html>

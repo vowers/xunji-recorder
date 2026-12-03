@@ -46,34 +46,27 @@ body.popup { font:14px/1.55 system-ui, "Segoe UI", sans-serif; }
   <header class="rec-top settings-head">
     <div class="rec-mark" aria-hidden="true">⚙</div>
     <div><h1 id="settings-title" tabindex="-1">寻迹设置</h1><p>配置录制、视频与诊断</p></div>
-    <button id="back-settings" class="settings-entry">返回录制</button>
+    <button id="back-settings" class="settings-entry" aria-label="返回录制" title="返回录制"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
   </header>
   <main class="rec-main settings-main">
     <section class="settings-card" aria-labelledby="display-title">
-      <h2 id="display-title">录制界面</h2>
+      <h2 id="display-title">录制与画面</h2>
       <label class="setting-row" for="floating"><span><strong>显示页面悬浮工具条</strong><small id="floating-help">录制时在页面中提供截图、暂停和结束快捷操作。</small></span><input type="checkbox" id="floating" checked disabled aria-describedby="floating-help"></label>
-    </section>
-    <section class="settings-card" aria-labelledby="video-title">
-      <h2 id="video-title">画面与视频</h2>
       <label class="setting-row" for="video-with-actions"><span><strong>开始录制时同步录制视频</strong><small>视频跟随起始标签页，包含该标签页后续跳转的画面。进入登录页或敏感页面前请先结束录制。</small></span><input id="video-with-actions" type="checkbox" checked disabled></label>
-      <label><input id="follow-tabs" type="checkbox"> 跟随从录制页打开且已授权的服务标签（仅操作）</label>
-<label class="setting-row capture-setting" for="gif-seconds"><span><strong>GIF 最长时长（秒）</strong><small>从视频开头截取，独立下载与证据 ZIP 共用。默认 60 秒。</small></span><input id="gif-seconds" type="number" min="1" max="60" step="1" value="60" disabled></label>
-      <label class="setting-row capture-setting" for="video-seconds"><span><strong>视频最长时长（秒）</strong><small>默认 300 秒，可设为 15–600 秒。</small></span><input id="video-seconds" type="number" min="15" max="600" step="1" value="300" disabled></label>
+
+
+      <label class="setting-row capture-setting" for="video-seconds"><span><strong>视频最长时长（秒）</strong></span><input id="video-seconds" type="number" min="15" max="600" step="1" value="300" disabled></label><details class="context-help"><summary aria-label="查看说明" title="查看说明">?</summary><p>默认 300 秒，可设为 15–600 秒。</p></details>
     </section>
     <section class="settings-card" aria-labelledby="diagnostics-title">
-      <h2 id="diagnostics-title">诊断</h2>
+      <h2 id="diagnostics-title">诊断采集</h2>
       <label id="advanced-diagnostics-setting" class="setting-row" for="debugger-diagnostics" hidden><span><strong>Chrome 高级诊断</strong><small id="debugger-diagnostics-help">内测版默认开启。点「开始录制」后，Chrome 会显示正在调试的提示。脱敏后的控制台与网络详情保存在本地。未开启高级诊断时使用下方基础诊断模式。</small></span><input id="debugger-diagnostics" type="checkbox" aria-describedby="debugger-diagnostics-help" disabled></label>
-      <label class="setting-row capture-setting" for="diagnostic-mode"><span><strong>基础诊断模式</strong><small>下次开始录制时生效，默认关闭。</small></span><select id="diagnostic-mode" disabled><option value="off">关闭</option><option value="errors">仅异常</option><option value="all">全部（含请求详情）</option></select></label>
-      <p class="settings-help">仅异常记录异常类别与脱敏摘要。全部还记录控制台类别、网络摘要和有限的同源 Fetch/XHR 请求详情。数据仅保存在本地。</p>
+      <label class="setting-row capture-setting" for="diagnostic-mode"><span><strong>基础诊断模式</strong></span><select id="diagnostic-mode" disabled><option value="off">关闭</option><option value="errors">仅异常</option><option value="all">全部（含请求详情）</option></select></label><details class="context-help"><summary aria-label="查看说明" title="查看说明">?</summary><p>下次开始录制时生效，默认关闭。</p></details>
+      <details class="context-help"><summary aria-label="查看说明" title="查看说明">?</summary><p>仅异常记录异常类别与脱敏摘要。全部还记录控制台类别、网络摘要和有限的同源 Fetch/XHR 请求详情。数据仅保存在本地。</p></details>
     </section>
-    <div class="settings-save">
-      <button id="save-capture-config" type="button" disabled>保存采集设置</button>
-      <p id="settings-status" class="settings-feedback" role="status"></p>
-      <p id="settings-error" class="settings-feedback settings-error" role="alert"></p>
-    </div>
     <section class="settings-permissions" aria-labelledby="site-permissions-title">
-      <div id="trusted-services"></div><h2 id="site-permissions-title">站点权限（可选）</h2>
+      <h2 id="site-permissions-title">站点信任</h2><div id="trusted-services"></div>
       <p>同站点可自动续录。登录后如果会跳到另一个域名，请先授权登录后的业务站点。同一标签页跳到该站点时会自动继续。</p>
+<label><input id="follow-tabs" type="checkbox"> 跟随从录制页打开且已授权的服务标签（仅操作）</label>
       <p id="configured-site" hidden></p>
       <div class="site-controls">
         <label for="site-origin">登录后的业务站点</label>
@@ -83,6 +76,12 @@ body.popup { font:14px/1.55 system-ui, "Segoe UI", sans-serif; }
       </div>
       <p id="site-feedback" class="settings-feedback" role="status"></p>
     </section>
+<section class="settings-card"><h2>导出</h2><label class="setting-row capture-setting" for="gif-seconds"><span><strong>GIF 最长时长（秒）</strong></span><input id="gif-seconds" type="number" min="1" max="60" step="1" value="60" disabled></label><details class="context-help"><summary aria-label="查看说明" title="查看说明">?</summary><p>从视频开头截取，独立下载与证据 ZIP 共用。默认 60 秒。</p></details></section>
+    <div class="settings-save">
+      <button id="save-capture-config" type="button" disabled>保存采集设置</button>
+      <p id="settings-status" class="settings-feedback" role="status"></p>
+      <p id="settings-error" class="settings-feedback settings-error" role="alert"></p>
+    </div>
     <details class="settings-roadmap">
       <summary>后续规划</summary>
       <p>这些能力尚未上线。</p>

@@ -16,6 +16,8 @@ class Node {
  allText(){return [this.textContent,...this.children.map(n=>n.allText())].filter(Boolean).join('\n');}
  openDetails(){this.open=true;this.listeners.toggle();}
 }
+const section=(node,name)=>node.children.find(child=>child.className===name);
+const displayed=node=>section(node,'diagnostic-results').find('ol')[0]?.find('li')||[];
 test('history separates user actions and diagnostic classes, preserves old sessions',async()=>{
  const base={id:'old',origin:'https://qa.example',status:'stopped',created:1000,images:[],events:[{kind:'click'}]};
  const all={...base,id:'new',created:2000,capturePrefs:{diagnosticMode:'all'},events:[{kind:'navigate'},
@@ -32,9 +34,9 @@ test('history separates user actions and diagnostic classes, preserves old sessi
  actions.openDetails();diag.openDetails();diag.openDetails();
  assert.match(actions.allText(),/查看操作步骤（1）[\s\S]*打开或刷新页面/);
  assert.doesNotMatch(actions.allText(),/网络请求|控制台|未捕获/);
- assert.match(diag.allText(),/网络请求与控制台（4，全部）[\s\S]*控制台 1 · 未捕获异常 2 · 网络请求 1/);
+ assert.match(diag.allText(),/网络请求与控制台（4，全部）[\s\S]*网络请求 1[\s\S]*控制台 1[\s\S]*未捕获异常 2/);
  assert.match(diag.allText(),/Fetch（方法未采到） · 目标地址未采集 · HTTP 503 · 180 ms · \+0\.3 秒/);
- assert.equal(diag.find('ol').length,3);
+ assert.equal(displayed(diag).length,1);
  for(const [card,msg] of [[oldCard,/旧会话不会补录/],[offCard,/诊断模式为关闭/],[cleanCard,/没有可见的诊断事件/]]){
   const pane=card.find('details')[1];pane.openDetails();assert.match(pane.allText(),msg);
  }
@@ -82,9 +84,9 @@ test('network rows disclose local safe fields lazily, distinguish legacy records
  runInNewContext(source,{$,describe,send:async()=>[base],document:{createElement:tag=>new Node(tag)}});
  await tick();
  const card=$('sessions').find('section')[0],diag=card.find('details')[1];diag.openDetails();
- assert.match(diag.allText(),/证据 ZIP 会包含可用的脱敏诊断 JSON/);
+ assert.match(diag.allText(),/网络请求 2/);
  assert.doesNotMatch(diag.allText(),/only literal text/);
- const [one,two]=diag.find('ol')[0].find('li');
+ const [one,two]=displayed(diag);
  const expanded=one.find('details')[0];expanded.openDetails();
  assert.match(expanded.allText(),/地址[\s\S]*\/api\/jobs\/:redacted[\s\S]*方法[\s\S]*POST[\s\S]*503[\s\S]*240 ms/);
  assert.match(expanded.allText(),/查询参数[\s\S]*page\n3\nsort\n值已隐藏/);
@@ -97,9 +99,9 @@ test('network rows disclose local safe fields lazily, distinguish legacy records
  const old=two.find('details')[0];old.openDetails();assert.match(old.allText(),/旧记录不会补录/);
  const filters=diag.find('div').find(n=>n.className==='network-filters');
  const search=filters.find('input')[0],status=filters.find('select')[0];
- status.value='error';status.listeners.change();assert.deepEqual([one.hidden,two.hidden],[false,true]);
- search.value='does-not-exist';search.listeners.input();assert.deepEqual([one.hidden,two.hidden],[true,true]);
- status.value='all';search.value='API/JOBS';search.listeners.input();assert.deepEqual([one.hidden,two.hidden],[false,true]);
+ status.value='error';status.listeners.change();assert.equal(displayed(diag).length,1);
+ search.value='does-not-exist';search.listeners.input();assert.equal(displayed(diag).length,0);
+ status.value='all';search.value='API/JOBS';search.listeners.input();assert.equal(displayed(diag).length,1);
  assert.match(filters.allText(),/显示 1\/2 条/);
 });
 
@@ -137,7 +139,7 @@ test('browser console renders sanitized details lazily and isolates them to the 
    zip:async x=>{files=x;return {};},confirm:()=>true,getSavedVideo:async()=>null,URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},setTimeout(){}});
  await tick();
  const card=$('sessions').find('section')[0],diagnostics=card.find('details')[1];diagnostics.openDetails();
- const line=diagnostics.find('ol')[0].find('li')[0],details=line.find('details')[0];
+ const line=displayed(diagnostics)[0],details=line.find('details')[0];
  assert.doesNotMatch(line.allText(),/safe literal/);
  details.openDetails();
  assert.match(details.allText(),/浏览器跟踪[\s\S]*脱敏消息[\s\S]*<script>safe literal<\/script>[\s\S]*脱敏调用栈[\s\S]*\/api\/jobs\/:redacted:17:2/);
@@ -224,7 +226,27 @@ test('new page summaries show page and endpoint without guessing a method or emp
  const diag=$('sessions').find('section')[0].find('details')[1];diag.openDetails();
  assert.match(diag.allText(),/POST · https:\/\/qa\.example\/users\/profile · HTTP 200 · 50 ms · \+60\.2 秒/);
  assert.match(diag.allText(),/采集时页面：https:\/\/qa\.example\/dashboard/);
- const row=diag.find('ol')[0].find('li')[0].find('details')[0];row.openDetails();
+ const row=displayed(diag)[0].find('details')[0];row.openDetails();
  assert.match(row.allText(),/limit\n25\nsort\n值已隐藏/);
  assert.match(row.allText(),/没有请求头或正文等详情/);
+});
+
+test('large sessions page a single category and search beyond the current page',async()=>{
+ const events=Array.from({length:422},(_,i)=>({kind:'network',route:'/jobs/'+i,status:i===421?504:200}));
+ events.push({kind:'console',source:'browser',text:'synthetic warning'});
+ const ids=new Map(),$=id=>{if(!ids.has(id))ids.set(id,new Node(id));return ids.get(id);};
+ runInNewContext(source,{$,describe,send:async()=>[{id:'large',created:0,images:[],events}],document:{createElement:tag=>new Node(tag)}});
+ await tick();
+ const panel=$('sessions').find('section')[0].find('details')[1];panel.openDetails();
+ const filters=section(panel,'network-filters'),search=filters.find('input')[0],status=filters.find('select')[0];
+ assert.equal(displayed(panel).length,25);
+ section(panel,'diagnostic-pager').find('button')[1].onclick();
+ assert.match(filters.allText(),/第 2\/17 页/);
+ status.value='error';status.listeners.change();
+ assert.equal(displayed(panel).length,1);assert.match(panel.allText(),/HTTP 504/);
+ assert.match(filters.allText(),/第 1\/1 页/);
+ status.value='all';search.value='jobs/421';search.listeners.input();assert.equal(displayed(panel).length,1);
+ section(panel,'diagnostic-categories').find('button')[1].onclick();
+ assert.equal(status.hidden,true);assert.doesNotMatch(panel.allText(),/synthetic warning/);
+ displayed(panel)[0].find('details')[0].openDetails();assert.match(panel.allText(),/synthetic warning/);
 });

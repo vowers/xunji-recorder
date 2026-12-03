@@ -28,3 +28,6 @@
 .network-meta dd { margin: 0; overflow-wrap: anywhere; }
 .network-value { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; background: var(--surface); padding: 8px; }
 .network-source-line { display: block; color: var(--muted); font-weight: 400; margin: 4px 0 0 18px; overflow-wrap: anywhere; }
+
+.diagnostic-categories,.diagnostic-pager { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 }
+.diagnostic-categories [aria-pressed="true"] { color:#264e8b; box-shadow:inset 2px 2px 5px #b8c2cf,inset -2px -2px 5px #f8fbff }

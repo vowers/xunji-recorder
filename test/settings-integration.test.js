@@ -35,8 +35,16 @@ test('capture controls describe scope, limits, and redacted diagnostics',()=>{
  assert.doesNotMatch(rec,/标签页视频|video-controls/);
  assert.doesNotMatch(rec,/id="debugger-diagnostics"/);
  assert.match(rec,/id="debugger-diagnostics-reminder"[^>]*hidden[^>]*>[^<]*Chrome 会显示正在调试的提示/);
- assert.match(html,/录制界面[\s\S]*画面与视频[\s\S]*id="diagnostics-title"[\s\S]*id="advanced-diagnostics-setting"[\s\S]*站点权限（可选）[\s\S]*后续规划/);
+ assert.match(html,/录制与画面[\s\S]*id="diagnostics-title"[\s\S]*id="advanced-diagnostics-setting"[\s\S]*站点信任[\s\S]*<h2>导出<\/h2>[\s\S]*后续规划/);
  assert.match(html,/<details class="settings-roadmap">/);
  assert.match(rec,/<button id="video-review"[^>]*hidden[^>]*>预览本次视频<\/button>/);
  assert.match(read('settings.js'),/send\('saveCaptureConfig',update\)/);
+});
+
+test('optional help and icon actions expose keyboard and touch controls',()=>{
+ const html=read('popup.html');
+ assert.match(html,/<details class="context-help"><summary aria-label="查看说明"/);
+ assert.match(read('settings.css'),/\.context-help:focus-within/);
+ for(const [page,name] of [[html,'返回录制'],[read('history.html'),'刷新记录']])
+  assert.ok(page.includes('aria-label="'+name+'" title="'+name+'"'));
 });

@@ -33,3 +33,10 @@
 .site-controls label{font-weight:600}
 .site-controls input{box-sizing:border-box;width:100%;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid #b5bfd1;background:#f0f3fa;color:#17243d;font:inherit}
 .site-controls [hidden]{display:none}
+
+.context-help { position:relative; margin:0 0 6px auto; width:fit-content }
+.context-help summary { cursor:pointer; list-style:none; border-radius:50%; text-align:center; width:24px; color:#264e8b; box-shadow:2px 2px 5px #b8c2cf,-2px -2px 5px #f8fbff }
+.context-help p { display:none; margin:.4em 0; max-width:260px }
+.context-help[open] p { display:block }
+.context-help:hover::details-content,.context-help:focus-within::details-content { content-visibility:visible }
+.context-help:hover p,.context-help:focus-within p { display:block }

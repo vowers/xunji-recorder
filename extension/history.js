@@ -10,9 +10,9 @@ function make(tag,value,parent){
 async function safe(fn){$('error').textContent='';try{await fn();}catch(e){$('error').textContent=e.message;}}
 async function action(button,fn){button.disabled=true;try{await safe(fn);}finally{button.disabled=false;}}
 const diagnosticGroups=[
+ ['网络请求',new Set(['network'])],
  ['控制台',new Set(['console'])],
- ['未捕获异常',new Set(['scriptError','promiseError'])],
- ['网络请求',new Set(['network'])]
+ ['未捕获异常',new Set(['scriptError','promiseError'])]
 ];
 const diagnosticKind=kind=>diagnosticGroups.some(([,kinds])=>kinds.has(kind));
 function diagnosticMode(s){
@@ -158,17 +158,8 @@ function networkDetails(parent,event){
  }
 }
 function networkRows(parent,events,created){
- const filters=make('div','',parent);filters.className='network-filters';
- const search=make('input','',filters);search.type='search';search.placeholder='搜索页面、接口或方法';
- search.setAttribute('aria-label','按页面、接口或方法搜索网络请求');search.maxLength=100;
- const select=make('select','',filters);select.setAttribute('aria-label','按状态筛选网络请求');
- for(const [value,label] of [['all','所有状态'],['2xx','成功 2xx'],['error','错误 4xx/5xx'],['unknown','状态不可用']]){
-  make('option',label,select).value=value;
- }
- select.value='all';
- const shown=make('small','',filters);shown.setAttribute('aria-live','polite');
  const list=make('ol','',parent);list.className='network-rows';
- const items=events.map(event=>{
+ for(const event of events){
   const li=make('li','',list);
   const elapsed=Number.isFinite(event.at)&&Number.isFinite(created)?((Math.max(0,event.at-created))/1000).toFixed(1):null;
   const target=targetAddress(event);
@@ -177,20 +168,52 @@ function networkRows(parent,events,created){
     Number.isFinite(event.durationMs)?event.durationMs+' ms':null,elapsed!==null?'+'+elapsed+' 秒':null].filter(Boolean).join(' · ');
   const box=detailList(li,narrative,'',pane=>networkDetails(pane,event));
   if(event.sourcePage)make('small','采集时页面：'+event.sourcePage,box.querySelector?.('summary')||box.children[0]).className='network-source-line';
-  return {li,status:event.status,search:[target,event.sourcePage,event.method,event.initiator,event.pathRef,...Object.keys(event.queryValues||{})].filter(Boolean).join(' ').toLowerCase()};
+ }
+}
+function browseDiagnostics(parent,groups,created){
+ const categories=make('div','',parent);categories.className='diagnostic-categories';
+ const filters=make('div','',parent);filters.className='network-filters';
+ const search=make('input','',filters);search.type='search';search.maxLength=100;
+ search.setAttribute('aria-label','搜索当前分类');search.placeholder='搜索当前分类';
+ const select=make('select','',filters);select.setAttribute('aria-label','筛选网络状态');
+ for(const [value,label] of [['all','所有状态'],['2xx','成功 2xx'],['error','错误 4xx/5xx'],['unknown','状态不可用']])make('option',label,select).value=value;
+ const shown=make('small','',filters);shown.setAttribute('aria-live','polite');
+ const output=make('div','',parent);output.className='diagnostic-results';
+ const pager=make('div','',parent);pager.className='diagnostic-pager';
+ const prev=make('button','上一页',pager),next=make('button','下一页',pager);
+ let active=groups.findIndex(([,events])=>events.length),page=0;
+ const buttons=groups.map(([name,events],index)=>{
+  const button=make('button',name+' '+events.length,categories);
+  button.onclick=()=>{active=index;search.value='';select.value='all';reset();};
+  return button;
  });
- const update=()=>{
-  const term=search.value?.trim().slice(0,100).toLowerCase()||'';
-  let total=0;
-  for(const item of items){
-   const ok=select.value==='all'||(select.value==='2xx'&&item.status>=200&&item.status<300)||
-    (select.value==='error'&&item.status>=400&&item.status<600)||(select.value==='unknown'&&!item.status);
-   item.li.hidden=!ok||!item.search.includes(term);
-   if(!item.li.hidden)total++;
-  }
-  shown.textContent=`显示 ${total}/${events.length} 条`;
- };
- search.addEventListener('input',update);select.addEventListener('change',update);update();
+ function render(){
+  const [name,events]=groups[active],network=name==='网络请求';
+  buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===active)));
+  select.hidden=!network;
+  const term=(search.value||'').trim().toLowerCase();
+  const matches=events.filter(event=>{
+   const status=event.status;
+   if(network&&select.value==='2xx'&&!(status>=200&&status<300))return false;
+   if(network&&select.value==='error'&&!(status>=400&&status<600))return false;
+   if(network&&select.value==='unknown'&&status)return false;
+   if(!term)return true;
+   const fields=network?[targetAddress(event),event.sourcePage,event.method,event.initiator,event.pathRef,status,diagnosticSource(event),...Object.keys(event.queryValues||{})]:
+    [describe(summaryEvent(event)),event.kind,event.level,event.text,diagnosticSource(event)];
+   return fields.filter(Boolean).join(' ').toLowerCase().includes(term);
+  });
+  const pages=Math.max(1,Math.ceil(matches.length/25));
+  shown.textContent='显示 '+matches.length+'/'+events.length+' 条 · 第 '+(page+1)+'/'+pages+' 页';
+  prev.disabled=page===0;next.disabled=page+1>=pages;
+  output.replaceChildren();
+  if(!matches.length){make('p','没有匹配的记录',output);return;}
+  (network?networkRows:consoleRows)(output,matches.slice(page*25,page*25+25),created);
+ }
+ function reset(){page=0;render();}
+ prev.onclick=()=>{if(!prev.disabled){page--;render();}};
+ next.onclick=()=>{if(!next.disabled){page++;render();}};
+ search.addEventListener('input',reset);select.addEventListener('change',reset);
+ select.value='all';render();
 }
 function showDiagnostics(card,s,diagnostics){
  const mode=diagnosticMode(s);
@@ -198,19 +221,12 @@ function showDiagnostics(card,s,diagnostics){
  const label=browserRequested?'Chrome 高级诊断':{off:'关闭',errors:'仅异常',all:'全部'}[mode];
  const browserNotice=browserRequested?s.diagnosticsStatus?.message:null;
  const counts=diagnosticGroups.map(([title,kinds])=>[title,diagnostics.filter(({kind})=>kinds.has(kind))]);
- const countsText=counts.map(([title,events])=>`${title} ${events.length}`).join(' · ');
  const noData=mode==='off'?'本次会话的诊断模式为关闭。请在设置中保存诊断模式，再点击「开始录制」创建新会话。':mode?
    '没有可见的诊断事件。只统计点击「开始录制」后，录制页面上新发生且浏览器可见的事件；设置更改从新会话生效。':
    '这条记录没有诊断摘要。旧会话不会补录；请保存诊断设置后点击「开始录制」创建新会话。';
  detailList(card,`网络请求与控制台（${diagnostics.length}${label?`，${label}`:''}）`,browserNotice?browserNotice+' '+noData:noData,diagnostics.length?details=>{
-  make('p',countsText,details);
   if(browserNotice)make('p',browserNotice,details);
-  for(const [title,events] of counts){
-   if(!events.length)continue;
-   make('h3',`${title}（${events.length}）`,details);
-   if(title==='网络请求')networkRows(details,events,s.created);else consoleRows(details,events,s.created);
-  }
-  make('p','展开单条网络请求查看本机详情。只显示已脱敏并获准保留的字段；浏览器不可读、超限或未获准的内容会省略。确认导出时，证据 ZIP 会包含可用的脱敏诊断 JSON；也可单独下载该 JSON。页面摘要仅供参考。',details);
+  browseDiagnostics(details,counts,s.created);
  }:null);
 }
 const videoRows=new Map();

@@ -224,7 +224,7 @@ test('worker schema rejects unsafe resources and revalidates bounded detail fiel
   const e=diagnosticFrom(base);
   assert.deepEqual(e.details,{requestHeaders:{'content-type':'application/json'},query:{page:'2'},requestBody:'{"count":2}',responseBody:'{"status":"success"}'});
   assert.equal(e.method,'POST');
-  for(const m of [{party:'third'},{route:'/api/unknown'},{route:'/private'},{status:401},{status:403},{method:'INJECT'}]){
+  for(const m of [{party:'third'},{route:'/api/unknown'},{status:401},{status:403},{method:'INJECT'}]){
     assert.equal(diagnosticFrom({...base,...m}).details,undefined);
     assert.equal(diagnosticFrom({...base,...m}).method,undefined);
   }
@@ -349,4 +349,29 @@ test('XHR bridge observes only bounded plain JSON, no auth routes or encoded res
   assert.deepEqual(signals.map(x=>x.details.responseBody),['{"status":"success","count":2}',undefined,undefined]);
   assert.ok(signals.every(x=>x.details.requestBody==='{"limit":3}'));
   assert.ok(!JSON.stringify(signals).includes(secret));
+});
+
+test('non-API business route gets method and approved pagination, but not header/body or credential details', async()=>{
+ const f=fixture(true),observers=[],timers=[];
+ const url='https://qa.example/users/profile?limit=25&access_token='+secret;
+ const isolated=f.handlers;
+ let clock=100;
+ const c={location:{origin:'https://qa.example'},document:{baseURI:'https://qa.example/'},URL,Headers,Request,
+  performance:{now:()=>clock},
+  PerformanceObserver:class{constructor(cb){observers.push(cb);}observe(){}disconnect(){}},
+  CustomEvent:class{constructor(type,{detail}){Object.assign(this,{type,detail});}},
+  setTimeout:fn=>timers.push(fn),dispatchEvent:e=>isolated.get(e.type)?.(e),
+  fetch:async()=>({url,status:200,get headers(){throw Error('summary must not read response headers');}})};
+ runInNewContext(detailSource,c);runInNewContext(networkSource,c);
+ f.toggle('token','all');c.__qaNetworkDiagnostics('all');clock=101;f.tick(1);
+ await runInNewContext(`fetch(${JSON.stringify(url)},{method:'POST',body:${JSON.stringify(secret)}})`,c);
+ const entry=resource({name:url,startTime:101,responseStatus:200});
+ f.observers[0].fire(entry);observers[0]({getEntries:()=>[entry]});
+ timers.splice(0).forEach(fn=>fn());f.flush();
+ const {diagnosticFrom}=await import('../extension/model.js');
+ const row=diagnosticFrom(f.sent[0]);assert.equal(row.method,'POST');assert.equal(row.route,'/users/profile');
+ assert.deepEqual(row.queryValues,{limit:'25'});
+ assert.equal(row.details,undefined);assert.ok(!JSON.stringify(f.sent).includes(secret));
+ const locked=diagnosticFrom(f.sent[0],{summaryOnly:true});
+ assert.equal(locked.method,undefined);assert.equal(locked.queryValues,undefined);assert.equal(locked.details,undefined);
 });

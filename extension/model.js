@@ -20,7 +20,7 @@ export function eventFrom(msg) {
   const inputType=tag==='input'&&['text','search','email','url','tel','number','checkbox','radio','submit','button'].includes(msg.inputType)?msg.inputType:undefined;
   return { kind, ...(quality&&{quality}), ...(inputType&&{inputType}), ...(locator&&{locator}), ...(tags.has(tag) && {tag}), ...(roles.has(role) && {role}), ...(kind === 'key' && {key}), ...(Object.hasOwn(intents,intent)&&{intent}), ...(kind==='edit'&&['checkbox','radio','remember'].includes(intent)&&typeof checked==='boolean'&&{checked}) };
 }
-export function diagnosticFrom(msg){
+export function diagnosticFrom(msg, {summaryOnly=false}={}){
   if(msg.kind==='console'){
     if(!['debug','log','info','warn','error'].includes(msg.level))return null;
     const summary=globalThis.__qaDiagnosticDetail.cleanSummary(msg.summary);
@@ -34,18 +34,22 @@ export function diagnosticFrom(msg){
   const status=msg.status;
   const route=msg.party==='first'?globalThis.__qaDiagnosticDetail.cleanRoute(msg.route):null;
   const queryKeys=route?globalThis.__qaDiagnosticDetail.cleanQueryKeys(msg.queryKeys):null;
-  const enriched=route&&status!==401&&status!==403&&msg.route.split('/').some(s=>['api','rest','graphql','rpc'].includes(s));
-  const method=enriched&&globalThis.__qaDiagnosticDetail.methods.includes(msg.method)?msg.method:null;
-  const fields=method?globalThis.__qaDiagnosticDetail.cleanNetwork(msg.details):null;
-  const pathRef=enriched&&route.includes(':redacted')&&typeof msg.pathRef==='string'&&/^[0-9a-f]{8}-[1-9][0-9]{0,2}$/.test(msg.pathRef)?msg.pathRef:null;
-  return {kind:'network',...(pathRef&&{pathRef}),...(method&&{method}),...(fields&&{details:fields}),initiator:msg.initiator,party:msg.party,durationMs:Math.min(120000,Math.round(n/10)*10),
+  const ordinary=route&&(Number.isInteger(status)&&status!==401&&status!==403);
+  const enriched=ordinary&&msg.route.split('/').some(s=>['api','rest','graphql','rpc'].includes(s));
+  const method=ordinary&&!summaryOnly&&globalThis.__qaDiagnosticDetail.methods.includes(msg.method)?msg.method:null;
+  const fields=method&&enriched?globalThis.__qaDiagnosticDetail.cleanNetwork(msg.details):null;
+  const queryValues=ordinary&&!summaryOnly&&queryKeys?.length&&msg.queryValues&&typeof msg.queryValues==='object'?
+    globalThis.__qaDiagnosticDetail.cleanQuery(Object.fromEntries(queryKeys.filter(k=>Object.hasOwn(msg.queryValues,k)).map(k=>[k,msg.queryValues[k]]))):null;
+  const pathRef=ordinary&&route.includes(':redacted')&&typeof msg.pathRef==='string'&&/^[0-9a-f]{8}-[1-9][0-9]{0,2}$/.test(msg.pathRef)?msg.pathRef:null;
+  return {kind:'network',...(pathRef&&{pathRef}),...(method&&{method}),...(fields&&{details:fields}),...(queryValues&&{queryValues}),initiator:msg.initiator,party:msg.party,durationMs:Math.min(120000,Math.round(n/10)*10),
     ...(Number.isInteger(status)&&status>=100&&status<=599&&{status}),...(route&&{route}),...(queryKeys?.length&&{queryKeys})};
 }
 export const labels = {console:'控制台级别',scriptError:'未捕获脚本异常',promiseError:'未处理 Promise 拒绝',network:'网络请求', click:'点击',edit:'修改字段（未记录内容）',submit:'提交表单',key:'按键',spa:'站内路由变化',navigate:'打开或刷新页面',scroll:'滚动',originChange:'用户确认后切换站点',autoOriginChange:'切换到已预授权站点'};
 export function describe(e) {
   if(e.kind==='console')return [labels.console,e.level,globalThis.__qaDiagnosticDetail.summaryLabels[globalThis.__qaDiagnosticDetail.cleanSummary(e.summary)]].filter(Boolean).join(' · ');
   if(e.kind==='network')return [labels.network,e.initiator==='navigation'?'页面导航':e.initiator==='xmlhttprequest'?'XHR':'fetch',e.party==='first'?'同源':'跨源',
-    e.status||'状态不可见',e.durationMs+' ms',e.route,Array.isArray(e.queryKeys)&&e.queryKeys.length?'参数：'+e.queryKeys.join('、'):null].filter(Boolean).join(' · ');
+    e.method,e.status?'HTTP '+e.status:'状态不可见',Number.isFinite(e.durationMs)?e.durationMs+' ms':null,
+    e.targetOrigin&&e.route?e.targetOrigin+e.route:e.route,e.sourcePage?'采集时页面：'+e.sourcePage:null,Array.isArray(e.queryKeys)&&e.queryKeys.length?'参数：'+e.queryKeys.join('、'):null].filter(Boolean).join(' · ');
   const quality={unique:'唯一标记',ambiguous:'标记不唯一，需人工定位',unmarked:'无受支持的 QA 标记'};
   const target=cleanLocator(e.locator);
   const hint=e.quality==='unique'&&target?(target.kind==='qa'?'data-qa=':'data-testid=')+target.value:null;

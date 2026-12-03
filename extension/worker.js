@@ -59,12 +59,12 @@ const normalizeConfig=c=>({
  debuggerDiagnostics:advancedAvailable()&&c?.debuggerDiagnostics!==false
 });
 async function captureConfig(){return normalizeConfig(await get('meta','captureConfig'));}
-async function consoleMode(tabId,documentId,mode,inject=false){
+async function consoleMode(tabId,documentId,mode,inject=false,summaryOnly=false){
  if(mode==='off'&&inject)return;
  try{
   const target={tabId,documentIds:[documentId]};
-  if(inject)await chrome.scripting.executeScript({target,world:'MAIN',files:['diagnostics-detail.js','console-diagnostics.js','network-diagnostics.js']});
-  await chrome.scripting.executeScript({target,world:'MAIN',func:(m)=>{globalThis.__qaConsoleDiagnostics?.(m);globalThis.__qaNetworkDiagnostics?.(m);},args:[mode]});
+  if(inject)await chrome.scripting.executeScript({target,world:'MAIN',files:['diagnostics-detail.js','console-diagnostics.js',...(summaryOnly?[]:['network-diagnostics.js'])]});
+  await chrome.scripting.executeScript({target,world:'MAIN',func:(m,limited)=>{globalThis.__qaConsoleDiagnostics?.(m);globalThis.__qaNetworkDiagnostics?.(limited?'off':m);},args:[mode,summaryOnly]});
  }catch{} // Browser policy may prevent MAIN-world instrumentation; isolated diagnostics still work.
 }
 let queue=Promise.resolve();
@@ -75,7 +75,7 @@ const advanced=createAdvancedDiagnostics(chrome,{
    const s=await current();
    if(s?.id!==run.id||s.status!=='recording'||s.origin!==run.origin||!advanced.matches(s.id)||s.capped)return;
    if(s.autoBound&&!await granted(s.origin))return;
-   step(s,event);await save(s);
+   step(s,event.kind==='network'?{...event,sourcePage:run.origin,targetOrigin:run.origin}:event);await save(s);
    if(event.kind==='scriptError'||event.kind==='network'&&event.status>=500)scheduleCheckpoint(s,'error');
  }).catch(()=>{}),
  notice:(id,status)=>serial(async()=>{
@@ -86,7 +86,7 @@ const advanced=createAdvancedDiagnostics(chrome,{
    }
  }).catch(()=>{})
 });
-let captureEpoch=0,lastCapture=0,preview=null, continuation=null;
+let captureEpoch=0,lastCapture=0,preview=null;
 const PREVIEW_TTL=120000;
 const revisions=new Map();
 let checkpoint=null, checkpointTimer=null, checkpointExpiry=null, checkpointAt=0;
@@ -223,19 +223,41 @@ chrome.tabs.onCreated?.addListener(tab=>{
  }).catch(()=>children.delete(tab.id)),100);
 });
 function step(s,event){if(s.followTabs&&!event.tabNumber)event={...event,tabNumber:1};if(s.events.length<MAX_EVENTS)s.events.push({at:Date.now(),...event});else s.capped=true;}
-async function bind(s, previous=s, expected=revision(s.tabId)){
+function protectedRoute(raw){
+ try{return /(?:^|[\/_.-])(?:login|logout|sign[-_]?in|sso|oauth2?|saml|oidc|auth|password|mfa)(?:$|[\/_.-])/i.test(decodeURIComponent(new URL(raw).pathname));}catch{return true;}
+}
+async function inspectPage(tab){
+ if(!tab||tab.pendingUrl||tab.status==='loading'||!originOf(tab.url)||protectedRoute(tab.url))return null;
+ try{
+   const [page]=await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},func:origin=>location.origin===origin&&!document.querySelector('input[type=password],input[autocomplete=one-time-code],input[autocomplete=current-password],input[autocomplete=new-password],[data-qa-private]'),args:[originOf(tab.url)]});
+   return page?.result&&page.documentId||null;
+ }catch{return null;}
+}
+async function actionDocument(tab){
+ if(!originOf(tab?.url)||tab.pendingUrl||tab.status==='loading')return null;
+ try{
+   const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},func:origin=>location.origin===origin,args:[originOf(tab.url)]});
+   return frame?.result&&frame.documentId||null;
+ }catch{return null;}
+}
+async function bind(s, previous=s, expected=revision(s.tabId),confirmedDocument=null){
   const valid = t => t && !t.pendingUrl && t.status!=='loading' && originOf(t.url)===s.origin && revision(s.tabId)===expected;
   try{
     if(!valid(await chrome.tabs.get(s.tabId))||(s.autoBound&&!await granted(s.origin)))throw new Error('页面正在变化');
-    const [injected]=await chrome.scripting.executeScript({target:{tabId:s.tabId},files:diagnosticMode(s)!=='off'?['collector.js','diagnostics-detail.js','diagnostics.js']:['collector.js']});
+    const tab=await chrome.tabs.get(s.tabId);
+    const doc=await actionDocument(tab);
+    if(!doc||confirmedDocument&&doc!==confirmedDocument)throw new Error('页面不适合录制');
+    s.summaryOnly=doc!==await inspectPage(tab);
+    if(s.summaryOnly&&advanced.owns(s.tabId))await advanced.stop('当前页面仅使用脱敏摘要。',s.tabId);
+    const [injected]=await chrome.scripting.executeScript({target:{tabId:s.tabId,documentIds:[doc]},files:diagnosticMode(s)!=='off'?['collector.js','diagnostics-detail.js','diagnostics.js']:['collector.js']});
     if(!injected?.documentId||!valid(await chrome.tabs.get(s.tabId)))throw new Error('页面正在变化');
-    const [{result}] = await chrome.scripting.executeScript({target:{tabId:s.tabId,documentIds:[injected.documentId]}, func:(origin,token,visible,diagnostics)=>{
+    const [{result}] = await chrome.scripting.executeScript({target:{tabId:s.tabId,documentIds:[injected.documentId]}, func:(origin,token,visible,diagnostics,summaryOnly)=>{
       if(location.origin!==origin || !globalThis.__qaCollector)return false;
-      globalThis.__qaCollector(token,visible);globalThis.__qaDiagnostics?.(token,diagnostics);return true;
-    },args:[s.origin,s.token,await get('meta','floating')!==false,diagnosticMode(s)]});
+      globalThis.__qaCollector(token,visible);globalThis.__qaDiagnostics?.(token,diagnostics,summaryOnly);return true;
+    },args:[s.origin,s.token,await get('meta','floating')!==false,diagnosticMode(s),s.summaryOnly===true]});
     if(!result||!valid(await chrome.tabs.get(s.tabId))||(s.autoBound&&!await granted(s.origin)))throw new Error('页面正在变化');
     s.documentId=injected.documentId;
-    if(diagnosticMode(s)!=='off')await consoleMode(s.tabId,s.documentId,diagnosticMode(s),true);
+    if(diagnosticMode(s)!=='off')await consoleMode(s.tabId,s.documentId,diagnosticMode(s),true,s.summaryOnly);
     if(!valid(await chrome.tabs.get(s.tabId)))throw new Error('页面正在变化');
     if(previous.origin!==s.origin)step(s,{kind:s.autoBound?'autoOriginChange':'originChange',origin:s.origin});
     s.pageNumber=(s.pageNumber||0)+1;
@@ -266,6 +288,7 @@ async function setFloating(s,token,visible){
  try{await chrome.scripting.executeScript({target:{tabId:s.tabId},func:(t,v)=>globalThis.__qaVisibility?.(t,v),args:[token,visible]});}catch{}
 }
 async function changeState(s,action){
+ await set('meta','resumeConfirmation',null);
  if(action!=='resume'){
    for(const [id,c] of children){if(c.document&&c.token)try{await chrome.scripting.executeScript({target:{tabId:id,documentIds:[c.document]},func:t=>globalThis.__qaChangeState?.(t,null,false,'stopped'),args:[c.token]});}catch{}}
    for(const id of pendingChildren.keys())dropCandidate(id);children.clear();portalClick=null;
@@ -292,8 +315,8 @@ async function changeState(s,action){
  if(!old||!s.documentId)return;
  try{
    await chrome.scripting.executeScript({target:{tabId:s.tabId,documentIds:[s.documentId]},
-     func:(prior,next,visible,mode,diagnostics)=>{globalThis.__qaChangeState?.(prior,next,visible,mode);globalThis.__qaDiagnostics?.(next,mode==='recording'?diagnostics:'off');},
-     args:[old,s.token,await get('meta','floating')!==false,s.status,diagnosticMode(s)]});
+     func:(prior,next,visible,mode,diagnostics,summaryOnly)=>{globalThis.__qaChangeState?.(prior,next,visible,mode);globalThis.__qaDiagnostics?.(next,mode==='recording'?diagnostics:'off',summaryOnly);},
+     args:[old,s.token,await get('meta','floating')!==false,s.status,diagnosticMode(s),s.summaryOnly===true]});
    if(diagnosticMode(s)!=='off')await consoleMode(s.tabId,s.documentId,s.status==='recording'?diagnosticMode(s):'off');
  }catch{}
 }
@@ -301,6 +324,7 @@ async function capture(s){
  if(s?.status!=='recording'||s.images.length>=MAX_IMAGES)throw new Error('未在录制，或已达到截图上限');
  const epoch=captureEpoch;
  if(!await active(s))throw new Error('请返回录制的标签页再截图');
+ if(s.summaryOnly||!await checkpointSafe(s))throw new Error('当前页面不允许截图');
  if(Date.now()-lastCapture<650)throw new Error('请稍后再截图');
  lastCapture=Date.now();let url;
  try{url=await chrome.tabs.captureVisibleTab(s.windowId,{format:'png'});}
@@ -308,7 +332,7 @@ async function capture(s){
    if(/activeTab|all_urls|permission|权限/i.test(e.message||''))throw new Error('截图需要临时权限：请在录制页点一次工具栏扩展图标，再截图。');
    throw new Error('浏览器未能截图，请确认页面已加载且当前标签页可见。');
  }
- if(!await active(s)||epoch!==captureEpoch)throw new Error('截图时标签或页面变化，截图已丢弃');
+ if(!await active(s)||!await checkpointSafe(s)||epoch!==captureEpoch)throw new Error('截图时标签或页面变化，截图已丢弃');
  if(url.length>MAX_IMAGE_BYTES*4/3)throw new Error('截图过大，请减小窗口后重试');
  return {id:crypto.randomUUID(),session:s.id,url,at:Date.now(),step:s.events.length};
 }
@@ -349,7 +373,7 @@ function invalidateVideoIf(fn,reason){
 async function startVideoFor(s,t,config){
  if(!chrome.tabCapture||!chrome.offscreen)throw new Error('请允许此功能使用标签页录屏权限');
  const focusRev=videoFocusRevision,rev=revision(s.tabId);
- if(!await checkpointSafe(s)||focusRev!==videoFocusRevision||rev!==revision(s.tabId))
+ if(s.summaryOnly||!await checkpointSafe(s)||focusRev!==videoFocusRevision||rev!==revision(s.tabId))
    throw new Error('页面正在变化或含密码等敏感区域，无法启动视频');
  await video.start({tabId:t.id,windowId:t.windowId,seconds:config.videoSeconds,origin:s.origin,sessionId:s.id});
 }
@@ -378,10 +402,19 @@ async function command(m,sender){
  if(m.type==='diagnostic'){
    if(diagnosticMode(s)==='off'||sender.frameId!==0||sender.documentId!==s.documentId||!accepts(s,sender.tab?.id,sender.url,m.token))return null;
    if(s.autoBound&&!await granted(s.origin))return null;
-   const e=diagnosticFrom(m);
+   const e=diagnosticFrom(m,{summaryOnly:s.summaryOnly===true});
    if(!e||s.capped)return null;
    if(advanced.isCapturing(s.id)&&(e.kind==='console'||e.kind==='scriptError'||e.kind==='network'&&e.party==='first'))return null;
    if(diagnosticMode(s)==='errors'&&(e.kind==='console'&&!['warn','error'].includes(e.level)||e.kind==='network'&&!(e.status>=400)))return null;
+   if(e.kind==='network'){
+     // The source comes from Chrome's validated sender, not the page's diagnostic message.
+     e.sourcePage=s.origin;
+     if(!s.summaryOnly&&!protectedRoute(sender.url)){
+       const route=globalThis.__qaDiagnosticDetail.fromURL(new URL(sender.url)).route;
+       if(route.split('/').some(segment=>segment&&segment!==':redacted'))e.sourcePage+=route;
+     }
+     if(e.party==='first')e.targetOrigin=s.origin;
+   }
    step(s,e);await save(s);
    if(['scriptError','promiseError'].includes(e.kind)||e.kind==='network'&&e.status>=500)scheduleCheckpoint(s,'error');
    return null;
@@ -523,21 +556,24 @@ async function command(m,sender){
    const [t]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
    const origin=originOf(t?.url);
    const sameTab=s?.status==='paused'&&t?.id===s.tabId;
-   const usable=sameTab&&origin&&!t.pendingUrl&&t.status!=='loading';
+   const doc=sameTab&&origin?await actionDocument(t):null;
+   const usable=!!doc;
    if(m.type==='resumeOffer'){
-     continuation=null;
-     if(!usable)return {origin:null,hint:sameTab?'请等当前页加载完成，重新打开扩展。':'若登录打开了新标签页，请结束这段录制并在新页开始。'};
-     continuation={id:crypto.randomUUID(),session:s.id,tabId:t.id,origin,rev:revision(t.id),expires:Date.now()+120000};
-     return {id:continuation.id,origin};
+     if(!usable)return {origin:null,hint:sameTab?'请完成登录，等目标页加载完毕，再在该页点击工具栏图标。':'请返回原录制标签，或在带问号的服务标签打开扩展。'};
+     const prior=await get('meta','resumeConfirmation');
+     if(prior?.session===s.id&&prior.documentId===doc&&prior.origin===origin&&prior.expires>Date.now())return {id:prior.id,origin};
+     const offer={id:crypto.randomUUID(),session:s.id,tabId:t.id,origin,documentId:doc,expires:Date.now()+120000};
+     await set('meta','resumeConfirmation',offer);return {id:offer.id,origin};
    }
-   const offer=continuation;continuation=null;
-   if(!usable||!offer||offer.session!==s.id||offer.tabId!==t.id||m.id!==offer.id||origin!==offer.origin||offer.rev!==revision(t.id)||Date.now()>offer.expires)
-     throw new Error('页面已变化，请重新确认继续录制的站点');
+   const offer=await get('meta','resumeConfirmation');
+   if(!usable||!offer||offer.session!==s.id||offer.tabId!==t.id||m.id!==offer.id||origin!==offer.origin||offer.documentId!==doc||Date.now()>offer.expires)
+     throw new Error('页面已变化，请核对当前站点后再次确认');
+   await set('meta','resumeConfirmation',null);
    const next={...s,events:[...s.events],origin,initialOrigin:s.initialOrigin||s.origin,windowId:t.windowId,
      token:crypto.randomUUID(),status:'recording',reason:null,autoBound:false};
    delete next.waitingForAutoSite;
    clearPreview();
-   await bind(next,s,offer.rev);
+   await bind(next,s,revision(t.id),doc);
    return publicSession(next);
  }
  if(m.type==='start'){
@@ -560,7 +596,8 @@ async function command(m,sender){
        if(!videoStatusLive.has(next.id)||videoStatusLive.get(next.id).phase==='not-started')setVideoStatus(next.id,'not-started',e?.message===known[0]?'permission':e?.message===known[1]?'restricted':'unavailable');
      }
    }
-   if(attachAdvanced){
+   if(attachAdvanced&&next.summaryOnly){next.diagnosticsStatus={phase:'fallback',message:'当前页面仅采集脱敏摘要，未连接高级诊断。'};await save(next);}
+   if(attachAdvanced&&!next.summaryOnly){
      const [selected]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
      const focus=videoFocusRevision;
      next.diagnosticsStatus=await advanced.start(next,()=>selected?.id===t.id&&selected.windowId===t.windowId&&
@@ -653,6 +690,11 @@ chrome.tabs.onUpdated.addListener((id,info)=>{
    if((s?.status!=='recording'&&!waiting)||s.tabId!==id||revision(id)!==expected)return;
    const tab=await chrome.tabs.get(id);
    const origin=originOf(tab.url);
+   const destination=tab.pendingUrl||tab.url;
+   const clip=video.state();
+   if(clip?.tabId===id&&clip.status==='recording'&&(originOf(destination)!==s.origin||protectedRoute(destination)||tab.status==='complete'&&!await inspectPage(tab))){
+     await video.stop(clip,{sourceDeselected:true}).catch(()=>{});
+   }
    // A redirect may conceal intermediate URLs while activeTab is revoked.
    // Invalidate the current document while loading; only decide on the final document.
    if(tab.status==='loading'||tab.pendingUrl){

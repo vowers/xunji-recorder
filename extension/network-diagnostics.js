@@ -33,12 +33,13 @@
    method=method.toUpperCase();
    if(!rules.methods.includes(method))return;
    const url=new rawURL(value,document.baseURI);
-   if(!rules.safeURL(url))return;
+   if(!rules.observableURL(url))return;
    url.hash='';
+   const detailed=rules.safeURL(url);
    const request={};
-   for(const k of rules.fromURL(url).queryKeys||[])if(url.searchParams.getAll(k).length===1)request[k]=url.searchParams.get(k);
-   const details=rules.cleanNetwork({query:request,requestHeaders,requestBody:requestHeaders?.['content-type']==='application/json'?body:undefined});
-   return {run,url:url.href,method,details,start,done:false,invalid:false};
+   for(const k of detailed?(rules.fromURL(url).queryKeys||[]):[])if(url.searchParams.getAll(k).length===1)request[k]=url.searchParams.get(k);
+   const details=detailed?rules.cleanNetwork({query:request,requestHeaders,requestBody:requestHeaders?.['content-type']==='application/json'?body:undefined}):undefined;
+   return {run,url:url.href,method,detailed,details,start,done:false,invalid:false};
  }
  function match(state,list) {
    if(run!==state)return;
@@ -62,7 +63,7 @@
    if(record.run!==run)return;
    record.done=true;
    record.invalid=responseURL!==record.url||(run.mode==='errors'&&status<400)||status===401||status===403;
-   if(!record.invalid)record.details={...record.details,responseHeaders,responseBody};
+   if(!record.invalid&&record.detailed)record.details={...record.details,responseHeaders,responseBody};
  }
  function patch(object,key,wrap){
    if(!object)return;
@@ -106,7 +107,7 @@
          // Forward rejection to the returned promise so unhandled failures remain observable.
          // The original Response is returned intact; never clone it or read its body.
          return Promise.prototype.then.call(result,response=>{
-           try{complete(r,response.status,response.url,headers(n=>response.headers.get(n)));}catch{}
+           try{complete(r,response.status,response.url,r.detailed?headers(n=>response.headers.get(n)):undefined);}catch{}
            return response;
          });
        }
@@ -140,6 +141,7 @@
          this.addEventListener('loadend',()=>{
            try{
              if(run!==state||requests.get(this)!==x||!this.status||this.responseURL!==r.url||this.status===401||this.status===403)return;
+             if(!r.detailed){complete(r,this.status,this.responseURL);return;}
              const responseHeaders=headers(n=>xhrHeader.call(this,n));
              // Only bounded already-complete JSON text with a small declared size; never binary or streamed.
              const length=xhrHeader.call(this,'content-length');

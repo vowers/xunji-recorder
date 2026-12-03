@@ -83,7 +83,7 @@ function preview(body,type){
 const pickHeader=(raw,key)=>{if(!raw||typeof raw!=='object')return;return Object.entries(raw).slice(0,50).find(([k])=>k.toLowerCase()===key)?.[1];};
 const consoleLevels={debug:'debug',log:'log',info:'info',warning:'warn',warn:'warn',error:'error',assert:'error'};
 const allowedCommands=new Set(['Page.getFrameTree','Page.enable','Runtime.enable','Network.enable','Network.getResponseBody']);
-const fallback=(message='高级诊断无法连接；继续保留普通记录。请关闭该标签页 DevTools 后重新开始。')=>({phase:'fallback',message});
+const fallback=(message='高级诊断未连接。浏览器未提供可确认的原因。')=>({phase:'fallback',message});
 export function createAdvancedDiagnostics(chrome,{record,notice,now=Date.now}){
  const api=chrome.debugger;
  let run=null;

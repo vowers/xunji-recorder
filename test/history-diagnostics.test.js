@@ -33,7 +33,7 @@ test('history separates user actions and diagnostic classes, preserves old sessi
  assert.match(actions.allText(),/查看操作步骤（1）[\s\S]*打开或刷新页面/);
  assert.doesNotMatch(actions.allText(),/网络请求|控制台|未捕获/);
  assert.match(diag.allText(),/网络请求与控制台（4，全部）[\s\S]*控制台 1 · 未捕获异常 2 · 网络请求 1/);
- assert.match(diag.allText(),/\+0\.3 秒 · 网络请求 · fetch · 同源 · 503 · 180 ms/);
+ assert.match(diag.allText(),/Fetch（方法未采到） · 目标地址未采集 · HTTP 503 · 180 ms · \+0\.3 秒/);
  assert.equal(diag.find('ol').length,3);
  for(const [card,msg] of [[oldCard,/旧会话不会补录/],[offCard,/诊断模式为关闭/],[cleanCard,/没有可见的诊断事件/]]){
   const pane=card.find('details')[1];pane.openDetails();assert.match(pane.allText(),msg);
@@ -104,7 +104,7 @@ test('network rows disclose local safe fields lazily, distinguish legacy records
 });
 
 test('evidence ZIP keeps summary files concise and puts advanced network detail in a separate entry',async()=>{
- const event={kind:'network',method:'POST',route:'/api/jobs/:redacted',status:500,details:{address:'local-only-address',queryPairs:[['page','local-only-query']],responseBody:'local-only-marker'}};
+ const event={kind:'network',method:'POST',route:'/api/jobs/:redacted',status:500,sourcePage:'https://qa.example/orders',targetOrigin:'https://qa.example',queryValues:{limit:'25'},details:{address:'local-only-address',queryPairs:[['page','local-only-query']],responseBody:'local-only-marker'}};
  const base={id:'zip',origin:'https://qa.example',status:'stopped',created:1000,images:[],events:[event]};
  const ids=new Map(),$=id=>{if(!ids.has(id))ids.set(id,new Node(id));return ids.get(id);};
  let files;
@@ -118,7 +118,11 @@ test('evidence ZIP keeps summary files concise and puts advanced network detail 
  assert.equal($('error').textContent,'');
  assert.equal(files.length,4);
  for(const [,text] of files.slice(0,3)){assert.match(text,/\/api\/jobs\/:redacted/);assert.doesNotMatch(text,/local-only-/);}
- assert.match(files.find(([name])=>name==='diagnostics.json')[1],/local-only-address/);
+ const diagnostics=JSON.parse(files.find(([name])=>name==='diagnostics.json')[1]).events[0];
+ assert.equal(diagnostics.details.address,'local-only-address');
+ assert.equal(diagnostics.sourcePage,'https://qa.example/orders');
+ assert.equal(diagnostics.targetOrigin,'https://qa.example');
+ assert.equal(diagnostics.queryValues.limit,'25');
  assert.equal(event.details.responseBody,'local-only-marker');
 });
 
@@ -207,4 +211,20 @@ test('whole evidence ZIP includes only actual files and requires an explicit con
  assert.doesNotMatch(prompts.at(-1),/会话 WebM 视频（/);
  assert.doesNotMatch(files['report.md'],/\(video\/session.webm\)/);
  assert.match(files['report.md'],/视频缺失、超限或无法读取/);
+});
+
+test('new page summaries show page and endpoint without guessing a method or empty query',async()=>{
+ const events=[{kind:'network',initiator:'fetch',party:'first',sourcePage:'https://qa.example/dashboard',
+  targetOrigin:'https://qa.example',route:'/users/profile',method:'POST',status:200,durationMs:50,at:61200,
+  queryKeys:['limit','sort'],queryValues:{limit:'25'}}];
+ const ids=new Map(),$=id=>{if(!ids.has(id))ids.set(id,new Node(id));return ids.get(id);};
+ runInNewContext(source,{$,describe,send:async()=>[{id:'ctx',origin:'https://qa.example',status:'stopped',created:1000,
+  images:[],events}],document:{createElement:tag=>new Node(tag)}});
+ await tick();
+ const diag=$('sessions').find('section')[0].find('details')[1];diag.openDetails();
+ assert.match(diag.allText(),/POST · https:\/\/qa\.example\/users\/profile · HTTP 200 · 50 ms · \+60\.2 秒/);
+ assert.match(diag.allText(),/采集时页面：https:\/\/qa\.example\/dashboard/);
+ const row=diag.find('ol')[0].find('li')[0].find('details')[0];row.openDetails();
+ assert.match(row.allText(),/limit\n25\nsort\n值已隐藏/);
+ assert.match(row.allText(),/没有请求头或正文等详情/);
 });

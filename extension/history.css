@@ -27,3 +27,4 @@
 .network-meta dt { color: var(--muted); }
 .network-meta dd { margin: 0; overflow-wrap: anywhere; }
 .network-value { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; background: var(--surface); padding: 8px; }
+.network-source-line { display: block; color: var(--muted); font-weight: 400; margin: 4px 0 0 18px; overflow-wrap: anywhere; }

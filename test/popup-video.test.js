@@ -43,7 +43,7 @@ test('denied browser permission falls back to action recording, with visible fee
  for(const permission of [false,new Error('permission unavailable')]){
   const h=await harness({permission});
   h.$('checkpoints').checked=true;await h.$('start').onclick();
-  assert.match(h.$('session-note').textContent,/仅录制操作/);
+  assert.match(h.$('video-status-note').textContent,/仅录制操作/);
   assert.deepEqual(owned(h.calls.find(c=>c.type==='start').data),{checkpoints:true,videoRequested:true});
  }
 });
@@ -87,7 +87,7 @@ test('advanced diagnostics require enhanced build capabilities and a manual Star
 test('saved advanced preference applies to the next session and fallback stays visible',async()=>{
  const h=await harness({videoWithActions:false,debuggerPermission:true,debuggerDiagnostics:true,diagnosticsStatus:{phase:'fallback',message:'Chrome 调试连接不可用，已使用基础诊断。'}});
  await h.$('start').onclick();
- assert.match(h.$('session-note').textContent,/调试连接不可用，已使用基础诊断/);
+ assert.match(h.$('diagnostics-status-note').textContent,/调试连接不可用，已使用基础诊断/);
  await h.$('stop').onclick();
  assert.equal(h.$('debugger-diagnostics-reminder').hidden,false);
  h.listeners['capture-config-saved']({detail:{videoWithActions:false,videoSeconds:60,diagnosticMode:'off',debuggerDiagnostics:false}});

@@ -3,7 +3,7 @@
  // No caller can promote arbitrary page strings to report fields.
  if(globalThis.__qaDiagnosticDetail)return;
  const masked=':redacted';
- const safeSegments=new Set('api rest graphql rpc v1 v2 v3 v4 v5 v6 versions status health healthz readiness livez metrics ping info openapi swagger docs search query list count detail stats filters config resources resource alarms alarm events event monitoring monitor projects project orders order instances instance jobs job tasks task users user groups group roles role tenants tenant inventories inventory logs log service services cluster clusters nodes node pods pod workloads workload namespaces namespace dashboard dashboards alerts alert rules rule policies policy reports report tests test fixture index.html diagnostics.html missing-qa-fixture.json'.split(' '));
+ const safeSegments=new Set('api rest graphql rpc v1 v2 v3 v4 v5 v6 versions status health healthz readiness livez metrics ping info openapi swagger docs search query list count detail stats filters config resources resource alarms alarm events event monitoring monitor projects project orders order instances instance jobs job tasks task users user groups group roles role tenants tenant inventories inventory logs log profile profiles account accounts organization organizations department departments team teams directory directories permissions menu menus capabilities preferences settings notifications extensions members member entitlement entitlements catalog catalogs lookup resolve validate summary summaries logs log service services cluster clusters nodes node pods pod workloads workload namespaces namespace dashboard dashboards alerts alert rules rule policies policy reports report tests test fixture index.html diagnostics.html missing-qa-fixture.json'.split(' '));
  const safeQueryKeys=['page','pageSize','pageNum','pageNumber','size','limit','offset','sort','order','direction','ascending','descending','fields','include','exclude','lang','locale','format','version','fixture'];
  const summaryLabels=Object.freeze({network:'网络请求失败',timeout:'操作超时',validation:'参数或表单校验失败',permission:'权限或登录限制',
    notFound:'目标不存在',assertion:'断言失败',deprecation:'兼容性或弃用提示',qaFixture:'测试夹具示例'});
@@ -90,9 +90,10 @@
      requestBody:cleanBody(o.requestBody),responseBody:cleanBody(o.responseBody)};
    return Object.values(fields).some(Boolean)?Object.fromEntries(Object.entries(fields).filter(([,v])=>v)):undefined;
  }
- function safeURL(url){
+ function observableURL(url){
    if(url.origin!==location.origin||url.username||url.password||url.pathname.length>240||url.search.length>2048)return false;
-   try{return !auth.test(decodeURIComponent(url.pathname))&&url.pathname.split('/').some(x=>['api','rest','graphql','rpc'].includes(x));}catch{return false;}
+   try{return !auth.test(decodeURIComponent(url.pathname));}catch{return false;}
  }
- globalThis.__qaDiagnosticDetail=Object.freeze({cleanRoute,cleanQueryKeys,cleanSummary,fromURL,summarize,summaryLabels,methods: Object.freeze([...methods]),safeURL,cleanNetwork,headerValues});
+ const safeURL=url=>observableURL(url)&&url.pathname.split('/').some(x=>['api','rest','graphql','rpc'].includes(x));
+ globalThis.__qaDiagnosticDetail=Object.freeze({cleanRoute,cleanQueryKeys,cleanSummary,fromURL,summarize,summaryLabels,methods: Object.freeze([...methods]),safeURL,observableURL,cleanNetwork,cleanQuery,headerValues});
 })();

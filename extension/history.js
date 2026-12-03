@@ -27,6 +27,7 @@ function detailList(card,title,empty,append){
   details.dataset.rendered='yes';
   if(append)append(details);else make('p',empty,details);
  });
+ return details;
 }
 function rows(parent,events,created,withTime=false){
  const ol=make('ol','',parent);
@@ -36,10 +37,10 @@ function rows(parent,events,created,withTime=false){
   make('li',elapsed===null?narrative:`+${elapsed} 秒 · ${narrative}`,ol);
  }
 }
-const summaryFields=['at','kind','source','initiator','party','method','route','queryKeys','status','durationMs','level','summary'];
+const summaryFields=['at','kind','source','initiator','party','method','route','queryKeys','sourcePage','targetOrigin','status','durationMs','level','summary'];
 const includeFields=(record,fields)=>Object.fromEntries(fields.filter(key=>Object.hasOwn(record,key)).map(key=>[key,record[key]]));
 const summaryEvent=e=>diagnosticKind(e.kind)?includeFields(e,summaryFields):e;
-const diagnosticFields=[...summaryFields,'pathRef'];
+const diagnosticFields=[...summaryFields,'pathRef','queryValues'];
 function diagnosticItem(event){
  const item=includeFields(event,diagnosticFields);
  if(event.kind==='network'&&event.details&&typeof event.details==='object'){
@@ -110,14 +111,17 @@ function entriesText(map){
  return Object.entries(map).filter(([,v])=>typeof v==='string'||Number.isFinite(v))
   .map(([key,value])=>`${key}: ${value}`).join('\n');
 }
+const targetAddress=event=>event.details?.address||(event.targetOrigin&&event.route?event.targetOrigin+event.route:event.route)||
+ (event.party==='third'?'跨站请求（未采集目标地址）':'目标地址未采集');
 function networkDetails(parent,event){
  const d=event.details;
  const meta=make('dl','',parent);meta.className='network-meta';
  for(const [key,value] of [
-  ['来源',diagnosticSource(event)],
-  ['地址',d?.address||event.route||'不可用：未记录可展示的地址。'],
-  ...(event.pathRef?[['路径编号',event.pathRef]]:[]),
-  ['方法',event.method||'不可用'],
+  ['采集时页面',event.sourcePage||'这条记录没有保存页面位置'],
+  ['目标地址',targetAddress(event)],
+  ['采集来源',diagnosticSource(event)],
+  ...(event.pathRef?[['同页接口编号',event.pathRef]]:[]),
+  ['方法',event.method||'未采到 GET / POST 等方法'],
   ['HTTP 状态',event.status||'不可用'],
   ['耗时',Number.isFinite(event.durationMs)?event.durationMs+' ms':'不可用']
  ]){
@@ -125,7 +129,7 @@ function networkDetails(parent,event){
  }
  if(event.initiator==='navigation'){make('p','页面导航只记录脱敏摘要，不保存表单内容。',parent);return;}
  const knownQuery=Array.isArray(event.queryKeys)?event.queryKeys:[];
- const values=new Map(Object.entries(d?.query||{}));
+ const values=new Map(Object.entries({...event.queryValues,...d?.query}));
  const pairs=Array.isArray(d?.queryPairs)?d.queryPairs.filter(pair=>Array.isArray(pair)&&pair.length===2&&
   typeof pair[0]==='string'&&(typeof pair[1]==='string'||Number.isFinite(pair[1])||pair[1]===null)):[];
  const paired=new Set(pairs.map(([key])=>key));
@@ -134,8 +138,8 @@ function networkDetails(parent,event){
  if(pairs.length||fallback.length){
   const query=make('dl','',parent);query.className='network-meta';
   for(const [key,value] of [...pairs,...fallback]){make('dt',key,query);make('dd',value??'值已隐藏',query);}
- }else make('p','没有可展示的参数。',parent);
- if(!d){make('p','这条记录没有详细采集数据。旧记录不会补录，部分请求也只能提供摘要。',parent);return;}
+ }else make('p','未记录可展示的参数，不代表原请求没有参数。',parent);
+ if(!d){make('p','这条记录没有请求头或正文等详情。旧记录不会补录；页面摘要只保留浏览器已看到的有限字段。',parent);return;}
  if(d.truncated===true)make('p','部分内容因长度或安全规则未记录。',parent);
  for(const [label,content,unavailable] of [
   ['请求头',entriesText(d.requestHeaders)],
@@ -155,8 +159,8 @@ function networkDetails(parent,event){
 }
 function networkRows(parent,events,created){
  const filters=make('div','',parent);filters.className='network-filters';
- const search=make('input','',filters);search.type='search';search.placeholder='搜索路径或方法';
- search.setAttribute('aria-label','按路径或方法搜索网络请求');search.maxLength=100;
+ const search=make('input','',filters);search.type='search';search.placeholder='搜索页面、接口或方法';
+ search.setAttribute('aria-label','按页面、接口或方法搜索网络请求');search.maxLength=100;
  const select=make('select','',filters);select.setAttribute('aria-label','按状态筛选网络请求');
  for(const [value,label] of [['all','所有状态'],['2xx','成功 2xx'],['error','错误 4xx/5xx'],['unknown','状态不可用']]){
   make('option',label,select).value=value;
@@ -167,10 +171,13 @@ function networkRows(parent,events,created){
  const items=events.map(event=>{
   const li=make('li','',list);
   const elapsed=Number.isFinite(event.at)&&Number.isFinite(created)?((Math.max(0,event.at-created))/1000).toFixed(1):null;
-  const displayRoute=event.source==='browser'?event.details?.address:null;
-  const narrative=[event.method,describe({...summaryEvent(event),route:displayRoute||event.route}),event.pathRef?'路径 '+event.pathRef:null].filter(Boolean).join(' · ');
-  detailList(li,elapsed===null?narrative:`+${elapsed} 秒 · ${narrative}`,'',pane=>networkDetails(pane,event));
-  return {li,status:event.status,search:[event.route,event.details?.address,event.method,event.initiator,event.pathRef].filter(Boolean).join(' ').toLowerCase()};
+  const target=targetAddress(event);
+  const type=event.initiator==='navigation'?'页面导航':event.initiator==='xmlhttprequest'?'XHR':'Fetch';
+  const narrative=[event.method||type+'（方法未采到）',target,event.status?'HTTP '+event.status:'状态未采到',
+    Number.isFinite(event.durationMs)?event.durationMs+' ms':null,elapsed!==null?'+'+elapsed+' 秒':null].filter(Boolean).join(' · ');
+  const box=detailList(li,narrative,'',pane=>networkDetails(pane,event));
+  if(event.sourcePage)make('small','采集时页面：'+event.sourcePage,box.querySelector?.('summary')||box.children[0]).className='network-source-line';
+  return {li,status:event.status,search:[target,event.sourcePage,event.method,event.initiator,event.pathRef,...Object.keys(event.queryValues||{})].filter(Boolean).join(' ').toLowerCase()};
  });
  const update=()=>{
   const term=search.value?.trim().slice(0,100).toLowerCase()||'';

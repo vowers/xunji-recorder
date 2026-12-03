@@ -32,7 +32,7 @@ test('capture controls describe scope, limits, and redacted diagnostics',()=>{
  assert.match(html,/<option value="all">全部（含请求详情）<\/option>/);
  assert.match(html,/控制台类别、网络摘要和有限的同源 Fetch\/XHR 请求详情。数据仅保存在本地/);
  const [rec]=html.split('<div id="settings-view"');
- assert.doesNotMatch(rec,/标签页视频|video-status|video-controls/);
+ assert.doesNotMatch(rec,/标签页视频|video-controls/);
  assert.doesNotMatch(rec,/id="debugger-diagnostics"/);
  assert.match(rec,/id="debugger-diagnostics-reminder"[^>]*hidden[^>]*>[^<]*Chrome 会显示正在调试的提示/);
  assert.match(html,/录制界面[\s\S]*画面与视频[\s\S]*id="diagnostics-title"[\s\S]*id="advanced-diagnostics-setting"[\s\S]*站点权限（可选）[\s\S]*后续规划/);

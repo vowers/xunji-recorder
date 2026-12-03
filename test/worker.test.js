@@ -56,7 +56,7 @@ test('worker entry point keeps pixels private, rejects wrong tab and pauses old 
    windows:{onFocusChanged:{addListener(fn){focusChanged=fn;}},onRemoved:{addListener(fn){closeWindow=fn;}},get:async()=>({focused:true}),
     create:async cfg=>{assert.equal(cfg.type,'popup');if(cfg.url.includes('/preview.html'))assert.equal(cfg.focused,false);if(failOpen)throw new Error('blocked');extensionPage=cfg.url;const id=++windowNumber;whileOpening?.(id);return {id};},
     update:async id=>{focusChanged(id);return {id};},remove:async id=>{removed.push(id);closeWindow(id);}},
-   scripting:{executeScript:async m=>{if(m.target.tabId===9&&m.args?.length===1)childToken=m.args[0];if(rejectInjection&&m.files)throw new Error('no permission');if(m.args?.length===1&&!m.world)return [{result:safeCheckpoint,documentId:'mock-doc'}];if(m.args?.length===3){token=m.args[1];widgetSetting=m.args[2];}if(m.args?.length===2)widgetSetting=m.args[1];if(m.args?.length===4||m.args?.length===5){token=m.args[1];widgetSetting=m.args[2];}return [{result:true,documentId:'mock-doc'}];}},
+   scripting:{executeScript:async m=>{if(m.target.tabId===9&&m.args?.length===1)childToken=m.args[0];if(rejectInjection&&m.files)throw new Error('no permission');if(m.args?.length===1&&!m.world)return [{result:safeCheckpoint,documentId:'mock-doc'}];if(m.args?.length===3){token=m.args[1];widgetSetting=m.args[2];}if(m.args?.length===2)widgetSetting=m.args[1];if(m.args?.length===4||m.args?.length===5||m.args?.length===6){token=m.args[1];widgetSetting=m.args[2];}return [{result:true,documentId:'mock-doc'}];}},
   };
   const ask=(msg,url='popup.html',extra={})=>new Promise(resolve=>listener(msg,{url:url.startsWith('https://')?url:base+url,...extra},resolve));
   const collect=(msg,id=7)=>ask({...msg,token},'https://fixture.test/path',{frameId:0,documentId:'mock-doc',tab:{id}});
@@ -97,6 +97,23 @@ test('worker entry point keeps pixels private, rejects wrong tab and pauses old 
   assert.deepEqual((await popup('serviceRemove',{origin:'https://fixture.test'})).data,[]);
   const removedLength=(await ask({type:'state'})).data.events.length;await childEvent();assert.equal((await ask({type:'state'})).data.events.length,removedLength);
   selectedChild=false;await ask({type:'stop'});
+  fixtureTabs=false;
+  const oldTab=tab;
+  tab={id:7,windowId:1,url:'http://localhost:43101/signin',status:'complete'};
+  const login=(await ask({type:'start',video:true,debuggerDiagnostics:true})).data;
+  assert.equal(login.status,'recording');assert.equal(login.events.length,1);assert.equal(login.summaryOnly,true);
+  tab={...tab,url:'http://localhost:43102/work'};
+  updated(7,{status:'complete'});
+  const initialOffer=(await ask({type:'resumeOffer'})).data;
+  assert.equal(initialOffer.origin,'http://localhost:43102');
+  tab={...tab,url:'http://localhost:43103/work'};
+  assert.match((await ask({type:'resume',id:initialOffer.id})).error,/页面已变化/);
+  const confirmed=(await ask({type:'resumeOffer'})).data;
+  const continued=(await ask({type:'resume',id:confirmed.id})).data;
+  assert.equal(continued.id,login.id);assert.equal(continued.status,'recording');
+  await ask({type:'event',token,kind:'click',tag:'button'},'http://localhost:43103/work',{url:'http://localhost:43103/work',frameId:0,documentId:'mock-doc',tab:{id:7}});
+  assert.equal((await ask({type:'state'})).data.events.at(-1).kind,'click');
+  await ask({type:'stop'});tab=oldTab;
   fixtureTabs=false;await ask({type:'start'});
   assert.equal(widgetSetting,true);
   await ask({type:'floating',enabled:false});
@@ -141,6 +158,8 @@ test('worker entry point keeps pixels private, rejects wrong tab and pauses old 
   assert.equal((await ask({type:'resumeOffer'})).data.origin,null);
   tab={...tab,id:7,url:'https://destination.test/'};
   const ok=(await ask({type:'resumeOffer'})).data;
+  assert.deepEqual((await ask({type:'resumeOffer'})).data,ok);
+  updated(7,{status:'complete'});
   const resumed=(await ask({type:'resume',id:ok.id})).data;
   assert.equal(resumed.id,s.id);
   assert.equal(resumed.images.length,1);
@@ -280,7 +299,7 @@ test('worker entry point keeps pixels private, rejects wrong tab and pauses old 
   await ask({type:'start',checkpoints:true});
   await delay();
   const diag={type:'diagnostic',kind:'resource',initiator:'fetch',party:'third',status:503,durationMs:123,
-    url:'https://private.test/secret',headers:'secret',body:'secret'};
+    url:'https://private.test/secret',sourcePage:'https://private.test/secret',targetOrigin:'https://private.test',headers:'secret',body:'secret'};
   await collect(diag,8);
   assert.equal((await ask({type:'state'})).data.events.length,1);
   await collect(diag);
@@ -289,6 +308,8 @@ test('worker entry point keeps pixels private, rejects wrong tab and pauses old 
   assert.equal(awaiting.events[1].kind,'network');
   assert.equal(awaiting.events[1].status,503);
   assert.equal(awaiting.events[1].durationMs,120);
+  assert.equal(awaiting.events[1].sourcePage,'https://fixture.test');
+  assert.equal(awaiting.events[1].targetOrigin,undefined);
   assert.equal(awaiting.images.length,0);
   assert.equal(awaiting.pendingCheckpoint,true);
   assert.doesNotMatch(JSON.stringify(awaiting),/private.test|secret|data:image/);
@@ -396,7 +417,7 @@ test('worker entry point keeps pixels private, rejects wrong tab and pauses old 
   updated(7,{status:'complete'});
   const separated=(await ask({type:'state'})).data;
   assert.equal(separated.status,'paused');
-  assert.equal(separated.videoStatus.phase,'recording');
+  assert.equal(separated.videoStatus.phase,'saved-local');
   assert.equal((await ask({type:'stop'})).data.videoStatus.phase,'saved-local');
   tab={...tab,url:'https://fixture.test/path',status:'complete'};
 

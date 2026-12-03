@@ -44,7 +44,12 @@
      let eligible=false;
      if(party==='first'&&status!==401&&status!==403)try{
        const url=new URL(entry.name);
-       eligible=details.safeURL(url);
+       eligible=details.observableURL(url);
+       if(eligible&&!run.summaryOnly){
+         const keys=request?.queryKeys||[];
+         const values=details.cleanQuery(Object.fromEntries(keys.filter(k=>url.searchParams.getAll(k).length===1).map(k=>[k,url.searchParams.get(k)])));
+         if(values)base.queryValues=values;
+       }
        if(eligible&&request?.route?.includes(':redacted')&&run.pathScope){
          const path=url.pathname; // Volatile, bounded map. No pathname value crosses the bridge.
          if(!run.pathRefs.has(path)&&run.pathRefs.size<100)run.pathRefs.set(path,run.pathRefs.size+1);
@@ -84,12 +89,12 @@
    run.pending.clear();run.network.clear();run.pathRefs.clear();
  }
 
- globalThis.__qaDiagnostics=(token,setting)=>{
+ globalThis.__qaDiagnostics=(token,setting,summaryOnly=false)=>{
    const mode=setting===true?'all':setting;
    if((mode!=='errors'&&mode!=='all')||typeof token!=='string'||!token){stop();return;}
-   if(active?.token===token&&active.mode===mode)return;
+   if(active?.token===token&&active.mode===mode&&active.summaryOnly===summaryOnly)return;
    stop();
-   const run={token,mode,started:performance.now(),sent:0,second:-1,perSecond:0,
+   const run={token,mode,summaryOnly,started:performance.now(),sent:0,second:-1,perSecond:0,
      pathRefs:new Map(),pending:new Map(),network:new Map(),networkSignals:0,consoleListeners:new Map(),consoleBudget:{sent:0,second:-1,perSecond:0}};
    try{run.pathScope=crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8,'0');}catch{}
    active=run;

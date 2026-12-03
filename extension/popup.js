@@ -15,8 +15,11 @@ function render(){
   active:'Chrome 高级诊断已开启',
   fallback:'Chrome 高级诊断不可用'
  }[diagnosticsStatus?.phase]);
- $('session-note').textContent=[session?.reason,session?.followNotice,session?.videoNotice||videoNotice,diagnosticsNotice,session?.capped?'步骤已达上限':null,st==='stopped'?'可在下方记录中查看和导出。':null].filter(Boolean).join(' · ');
+ $('session-note').textContent=[session?.reason,session?.followNotice,session?.capped?'步骤已达上限':null,st==='stopped'?'可在下方记录中查看和导出。':null].filter(Boolean).join(' · ');
  $('session-note').hidden=!$('session-note').textContent;
+ for(const [id,note] of [['video-status-note',session?.videoStatus?.message||videoNotice],['diagnostics-status-note',diagnosticsNotice]]){
+   const line=$(id);line.hidden=!note;line.textContent=note||'';
+ }
  const visible=controls(st);
  for(const [id,v] of Object.entries(visible)){
    $(id).hidden=!ready||!v;

@@ -53,3 +53,12 @@ test('optional help and icon actions expose keyboard and touch controls',()=>{
  for(const [page,name] of [[html,'返回录制'],[read('history.html'),'刷新记录']])
   assert.ok(page.includes('aria-label="'+name+'" title="'+name+'"'));
 });
+
+test('bounded numeric settings share the inset field and preserve native number inputs',()=>{
+ const html=read('popup.html'),css=read('settings.css');
+ const fields=[...html.matchAll(/<input id="([^"]+)" type="number"/g)].map(match=>match[1]);
+ assert.deepEqual(fields.sort(),['advanced-rows','gif-seconds','video-seconds']);
+ const field=css.match(/\.capture-setting input\[type=number\]\{([^}]+)\}/)[1];
+ for(const rule of ['padding:4px 10px','font:inherit','var(--inset)','6ch','tabular-nums'])assert.ok(field.includes(rule));
+ assert.match(css,/input\[type=number\]:focus\{\s*outline:2px solid var\(--accent\)/);
+});
